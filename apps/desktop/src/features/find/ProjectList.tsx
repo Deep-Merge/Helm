@@ -98,7 +98,7 @@ function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
       data-id={p.id}
       role="option"
       aria-selected={cursor}
-      title="Click to open · Ctrl+click to open in the background"
+      title="Click to open · Ctrl+click to open in the background and write the proposal"
       onClick={(e) => onOpen(e.ctrlKey || e.metaKey)}
       onAuxClick={(e) => e.button === 1 && onOpen(true)}
       onMouseDown={(e) => e.button === 1 && e.preventDefault()} // no autoscroll on middle-click

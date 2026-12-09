@@ -8,6 +8,7 @@ import { api, errorMessage, openLogDir } from "@/services/api";
 import { useApi } from "@/stores/api";
 import { FreelancerLoginPanel } from "./FreelancerLoginPanel";
 import { ProfilePanel } from "./ProfilePanel";
+import { WriterSettings } from "./WriterSettings";
 
 interface Health {
   ai_configured: boolean;
@@ -44,7 +45,7 @@ export function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" description="Connection and app information." />
+      <PageHeader title="Settings" description="Connection, AI writer and app information." />
 
       <Panel>
         <PanelHeader
@@ -69,18 +70,13 @@ export function SettingsPage() {
         <PanelRow label="Database" help="Projects, statuses and proposals are stored here.">
           <span className="text-[13px] text-fg-muted">{health ? health.storage : "—"}</span>
         </PanelRow>
-        <PanelRow label="AI proposals" help="Needs an OpenAI key in apps/api/.env.">
-          <span className="flex items-center gap-2 text-[13px] text-fg-muted">
-            {health && <StatusDot status={health.ai_configured ? "ok" : "warn"} />}
-            {health ? (health.ai_configured ? "Configured" : "No key") : "—"}
-          </span>
-        </PanelRow>
         <PanelRow label="Restarts" help="How many times the API was restarted in this session.">
           <span className="text-[13px] text-fg-muted tabular-nums">{status?.restarts ?? 0}</span>
         </PanelRow>
         {error && <p className="border-t border-border px-5 py-3 text-[12px] text-danger select-text">{error}</p>}
       </Panel>
 
+      <WriterSettings ready={ready} />
       <ProfilePanel />
       <FreelancerLoginPanel ready={ready} />
 

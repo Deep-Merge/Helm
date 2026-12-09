@@ -5,6 +5,7 @@ import { notifyNewProjects } from "@/services/notify";
 import { listFind, loadSavedFilters, saveFilters, setProjectStatus } from "@/services/projects";
 import { useTabs } from "@/stores/tabs";
 import { EMPTY_FILTERS, type FindFilters, type LiveStatus, type Pipeline, type Project } from "@/types/project";
+import { useProposals } from "./proposals";
 
 type Counts = Record<Pipeline, number>;
 type Bucket = Exclude<Pipeline, "all">;
@@ -223,6 +224,8 @@ export const useFind = create<FindStore>((set, get) => {
       if (project.status === "new") applyLocalStatus(id, "viewed");
       const status = project.status === "new" ? "viewed" : project.status;
       useTabs.getState().open({ id, title: project.title, url: project.url, status }, background);
+      // Ctrl+click: have the proposal ready by the time the tab is opened.
+      if (background) useProposals.getState().write(project, { reuse: true });
     },
 
     setStatus: async (id, status) => {

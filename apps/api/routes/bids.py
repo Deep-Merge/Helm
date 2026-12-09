@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from auth import AuthContext, get_auth
 from models import AnalyzeRequest, BidUpdateRequest, GenerateBidRequest, SubmitBidRequest
-from services import ai, store
+from services import ai, claude_writer, store, writer_settings
 
 router = APIRouter(prefix="/bids", tags=["bids"])
 
@@ -99,36 +99,39 @@ async def generate_bid(body: GenerateBidRequest, auth: AuthContext = Depends(get
             }, persistent=auth.persistent)
         return {"project_id": project["id"], **result}
 
+    if body.reuse_latest and project:
+        # Ctrl+click asks for a proposal in the background; don't pay for a second one.
+        existing = store.list_bids_for_project(auth.user_id, project["id"], persistent=auth.persistent)
+        if existing:
+            latest = max(existing, key=lambda b: b.get("version") or 0)
+            return {
+                "bid_id": latest["id"],
+                "project_id": project["id"],
+                "proposal": latest.get("proposal_text") or "",
+                "bid_amount": latest.get("bid_amount"),
+                "delivery_days": latest.get("delivery_days"),
+                "questions": latest.get("questions") or [],
+                "model_used": latest.get("model_used"),
+                "reused": True,
+            }
+
+    # Proposals are written by Claude with the key, model and rules from Settings → AI writer.
+    full = store.get_project(auth.user_id, project["id"], persistent=auth.persistent) or project
     try:
-        content, model_used = await ai.generate_bid_content(
-            title=body.title,
-            description=body.description,
-            budget_text=body.budget_text,
-            skills=body.skills,
-            direction=direction,
-            model_tier=body.model_tier,
-            profile=profile,
-            templates=templates,
-        )
+        content, model_used = await claude_writer.write_bid(full, body.direction)
     except ai.AIServiceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-
-    if project:
-        store.update_project(auth.user_id, project["id"], {
-            "risk_score": content.get("risk_score"),
-            "risk_notes": content.get("risk_notes"),
-        }, persistent=auth.persistent)
-
     bid = store.create_bid(auth.user_id, project["id"], {
-        "proposal_text": content.get("proposal", ""),
-        "bid_amount": content.get("bid_amount"),
-        "delivery_days": content.get("delivery_days"),
-        "questions": content.get("questions", []),
-        "direction": direction,
+        "proposal_text": content["proposal"],
+        "bid_amount": content["bid_amount"],
+        "delivery_days": content["delivery_days"],
+        "questions": content["questions"],
+        "direction": body.direction,
         "model_used": model_used,
         "model_tier": body.model_tier,
     }, persistent=auth.persistent)
-
+    if content.get("risk_notes"):
+        store.update_project(auth.user_id, project["id"], {"risk_notes": content["risk_notes"]}, persistent=auth.persistent)
     return {
         "bid_id": bid["id"],
         "project_id": project["id"],
@@ -136,11 +139,9 @@ async def generate_bid(body: GenerateBidRequest, auth: AuthContext = Depends(get
         "bid_amount": bid["bid_amount"],
         "delivery_days": bid["delivery_days"],
         "questions": bid["questions"],
-        "risk_score": content.get("risk_score"),
-        "risk_notes": content.get("risk_notes"),
-        "feasibility": content.get("feasibility"),
         "fit_score": content.get("fit_score"),
-        "key_requirements": content.get("key_requirements", []),
+        "risk_notes": content.get("risk_notes"),
+        "portfolio_used": content.get("portfolio_used"),
         "model_used": model_used,
     }
 

@@ -1,12 +1,15 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { Check, Copy, Loader2, Sparkles, Square } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Check, Copy, Settings, Sparkles, Square } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { Panel, PanelHeader } from "@/components/ui/Panel";
+import { Panel } from "@/components/ui/Panel";
 import { Textarea } from "@/components/ui/Textarea";
+import { cn } from "@/lib/utils";
 import { errorMessage } from "@/services/api";
-import { generateBid, updateBid } from "@/services/projects";
+import { type GeneratedBid, updateBid } from "@/services/projects";
+import { useProposals } from "@/stores/proposals";
 import type { Bid, Project } from "@/types/project";
 
 interface Draft {
@@ -15,6 +18,7 @@ interface Draft {
   amount: string;
   days: string;
   questions: string[];
+  model: string | null;
 }
 
 function fromBid(b: Bid): Draft {
@@ -24,83 +28,97 @@ function fromBid(b: Bid): Draft {
     amount: b.bid_amount != null ? String(b.bid_amount) : "",
     days: b.delivery_days != null ? String(b.delivery_days) : "",
     questions: b.questions ?? [],
+    model: b.model_used ?? null,
   };
 }
 
-/** Latest proposal for the project: generate, edit (saved when you leave a field), copy. */
+function fromResult(r: GeneratedBid): Draft {
+  return {
+    bidId: r.bid_id,
+    text: r.proposal,
+    amount: r.bid_amount != null ? String(r.bid_amount) : "",
+    days: r.delivery_days != null ? String(r.delivery_days) : "",
+    questions: r.questions ?? [],
+    model: r.model_used ?? null,
+  };
+}
+
+/** "claude-opus-5-5" → "Opus 5.5". */
+function modelLabel(id: string | null): string | null {
+  const m = id?.match(/^claude-([a-z]+)-(\d+)(?:-(\d+))?/);
+  if (!m) return null;
+  const [, family = "", major = "", minor] = m;
+  return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ""}`;
+}
+
+/** The project's proposal and strategic questions: written by Claude, editable, saved as you go. */
 export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[] }) {
   const latest = bids.length ? bids.reduce((a, b) => (b.version > a.version ? b : a)) : null;
   const [draft, setDraft] = useState<Draft | null>(latest ? fromBid(latest) : null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const abort = useRef<AbortController | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const job = useProposals((s) => s.jobs[project.id]);
+  const write = useProposals((s) => s.write);
+  const stop = useProposals((s) => s.stop);
+  const navigate = useNavigate();
+  const busy = job?.status === "writing";
 
-  useEffect(() => () => abort.current?.abort(), []);
-
-  const generate = async () => {
-    setBusy(true);
-    setError(null);
-    abort.current = new AbortController();
-    try {
-      const res = await generateBid(project, abort.current.signal);
-      setDraft({
-        bidId: res.bid_id,
-        text: res.proposal,
-        amount: res.bid_amount != null ? String(res.bid_amount) : "",
-        days: res.delivery_days != null ? String(res.delivery_days) : "",
-        questions: res.questions ?? [],
-      });
-    } catch (e) {
-      if (!abort.current?.signal.aborted) setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-      abort.current = null;
-    }
-  };
+  // A proposal written in the background (Ctrl+click) or by the button replaces the shown one.
+  useEffect(() => {
+    if (job?.status === "done" && job.result && job.result.bid_id !== draft?.bidId) setDraft(fromResult(job.result));
+  }, [job, draft?.bidId]);
 
   const save = (patch: Parameters<typeof updateBid>[1]) => {
     if (!draft) return;
-    updateBid(draft.bidId, patch).catch((e) => setError(`Not saved: ${errorMessage(e)}`));
+    setSaveError(null);
+    updateBid(draft.bidId, patch).catch((e) => setSaveError(`Not saved: ${errorMessage(e)}`));
   };
 
-  const copy = async () => {
-    if (!draft) return;
-    await writeText(draft.text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
-
-  const action = busy ? (
-    <Button size="sm" onClick={() => abort.current?.abort()}>
-      <Square />
-      Stop
-    </Button>
-  ) : (
-    <Button size="sm" variant={draft ? "secondary" : "accent"} onClick={() => void generate()}>
-      <Sparkles />
-      {draft ? "Write again" : "Write proposal"}
-    </Button>
-  );
+  const error = job?.status === "error" ? job.error : saveError;
+  const needsKey = !!error && /API key/i.test(error);
+  const model = modelLabel(draft?.model ?? null);
 
   return (
-    <Panel>
-      <PanelHeader title="Proposal" description={busy ? "Writing a proposal for this project…" : draft ? "Edits are saved automatically." : "AI writes a proposal from your profile and this project."} action={action} />
-      {busy && !draft && (
-        <div className="flex items-center gap-2 px-5 py-6 text-[13px] text-fg-muted">
-          <Loader2 className="size-4 animate-spin" />
-          Usually takes 10–20 seconds.
+    <Panel className="overflow-hidden">
+      <header className="flex items-center justify-between gap-4 border-b border-border px-5 py-3.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex size-7 items-center justify-center rounded-md bg-accent/12 text-accent">
+            <Sparkles className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-[13px] font-semibold">Proposal</h2>
+            <p className="truncate text-[12px] text-fg-muted">
+              {busy
+                ? "Claude is writing your proposal…"
+                : draft
+                  ? `${model ? `Written by Claude ${model} · ` : ""}Edits are saved automatically`
+                  : "Claude writes a proposal and 3 strategic questions from your rules and portfolio"}
+            </p>
+          </div>
         </div>
-      )}
+        {busy ? (
+          <Button size="sm" onClick={() => stop(project.id)}>
+            <Square />
+            Stop
+          </Button>
+        ) : (
+          <Button size="sm" variant={draft ? "secondary" : "accent"} onClick={() => write(project)}>
+            <Sparkles />
+            {draft ? "Write again" : "Write proposal"}
+          </Button>
+        )}
+      </header>
+
+      {busy && !draft && <Writing />}
+
       {draft && (
-        <div className="space-y-3 px-5 py-4">
+        <div className={cn("space-y-4 px-5 py-4 transition-opacity", busy && "pointer-events-none opacity-50")}>
           <Textarea
             aria-label="Proposal text"
             value={draft.text}
-            rows={10}
+            rows={12}
             onChange={(e) => setDraft({ ...draft, text: e.target.value })}
             onBlur={() => save({ proposal_text: draft.text })}
-            className="text-[14px]"
+            className="text-[14px] leading-relaxed"
           />
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-2 text-[12px] text-fg-muted">
@@ -123,24 +141,87 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
                 className="w-16 tabular-nums"
               />
             </label>
-            <Button size="sm" variant="primary" className="ml-auto" onClick={() => void copy()}>
-              {copied ? <Check /> : <Copy />}
-              {copied ? "Copied" : "Copy proposal"}
-            </Button>
+            <span className="text-[12px] text-fg-muted tabular-nums">{draft.text.length.toLocaleString()} characters</span>
+            <CopyButton text={draft.text} label="Copy proposal" variant="primary" className="ml-auto" />
           </div>
+
           {draft.questions.length > 0 && (
-            <div className="border-t border-border pt-3">
-              <p className="mb-1.5 text-[12px] font-medium text-fg-muted">Questions for the client</p>
-              <ul className="list-disc space-y-1 pl-5 text-[13px] select-text">
-                {draft.questions.map((q) => (
-                  <li key={q}>{q}</li>
+            <div className="rounded-md border border-border bg-canvas">
+              <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+                <p className="text-[12px] font-semibold tracking-wide text-fg-muted uppercase">Strategic questions</p>
+                <CopyButton text={draft.questions.join("\n")} label="Copy all" size="sm" variant="ghost" />
+              </div>
+              <ol className="divide-y divide-border">
+                {draft.questions.map((q, i) => (
+                  <li key={q} className="group flex items-start gap-3 px-4 py-3">
+                    <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-accent/12 text-[11px] font-semibold text-accent tabular-nums">
+                      {i + 1}
+                    </span>
+                    <span className="flex-1 text-[13.5px] leading-relaxed select-text">{q}</span>
+                    <CopyButton text={q} icon className="opacity-0 group-hover:opacity-100" />
+                  </li>
                 ))}
-              </ul>
+              </ol>
             </div>
           )}
         </div>
       )}
-      {error && <p className="border-t border-border px-5 py-3 text-[12px] text-danger select-text">{error}</p>}
+
+      {error && (
+        <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3">
+          <p className="text-[12px] text-danger select-text">{error}</p>
+          {needsKey && (
+            <Button size="sm" onClick={() => void navigate("/settings")}>
+              <Settings />
+              Open Settings
+            </Button>
+          )}
+        </div>
+      )}
     </Panel>
+  );
+}
+
+function Writing() {
+  return (
+    <div className="space-y-2.5 px-5 py-5" aria-live="polite">
+      {[92, 100, 84, 96, 70, 0, 88, 60].map((w, i) =>
+        w ? (
+          <div key={i} className="h-3 animate-pulse rounded-full bg-elevated" style={{ width: `${w}%`, animationDelay: `${i * 90}ms` }} />
+        ) : (
+          <div key={i} className="h-2" />
+        ),
+      )}
+      <p className="pt-2 text-[12px] text-fg-muted">Usually 10–30 seconds. You can keep browsing; it keeps going in the background.</p>
+    </div>
+  );
+}
+
+function CopyButton({ text, label, icon, size = "sm", variant = "secondary", className }: {
+  text: string;
+  label?: string;
+  icon?: boolean;
+  size?: "sm" | "icon";
+  variant?: "primary" | "secondary" | "ghost";
+  className?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+  if (icon) {
+    return (
+      <Button size="icon" variant="ghost" onClick={() => void copy()} title="Copy" aria-label="Copy" className={cn("shrink-0", className)}>
+        {copied ? <Check className="text-active" /> : <Copy />}
+      </Button>
+    );
+  }
+  return (
+    <Button size={size} variant={variant} onClick={() => void copy()} className={className}>
+      {copied ? <Check /> : <Copy />}
+      {copied ? "Copied" : label}
+    </Button>
   );
 }

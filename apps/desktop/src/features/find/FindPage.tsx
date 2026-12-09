@@ -1,5 +1,5 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { CheckCircle2, List, Search, SlidersHorizontal, X } from "lucide-react";
+import { CheckCircle2, List, Loader2, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Segmented } from "@/components/ui/Segmented";
@@ -8,6 +8,7 @@ import { projectDetailsText } from "@/lib/copy-details";
 import { cn } from "@/lib/utils";
 import { openExternal } from "@/services/windows";
 import { bucketOf, useFind } from "@/stores/find";
+import { useProposals } from "@/stores/proposals";
 import { useTabs } from "@/stores/tabs";
 import type { Pipeline, SortOrder } from "@/types/project";
 import { activeFilterCount, FilterPanel } from "./FilterPanel";
@@ -51,6 +52,7 @@ export function FindPage() {
 function TabStrip() {
   const { tabs, active, activate, close } = useTabs();
   const newCount = useFind((s) => s.counts.new);
+  const jobs = useProposals((s) => s.jobs);
 
   return (
     <div role="tablist" aria-label="Open projects" className="flex h-10 shrink-0 items-end gap-1 overflow-x-auto border-b border-border px-4">
@@ -80,8 +82,12 @@ function TabStrip() {
           onMouseDown={(e) => e.button === 1 && e.preventDefault()}
           className={cn(tabClass(active === t.id), "group max-w-[220px] pr-1.5")}
         >
-          {bucketOf(t.status) === "submitted" ? (
+          {jobs[t.id]?.status === "writing" ? (
+            <Loader2 className="size-3.5 shrink-0 animate-spin text-accent" aria-label="Writing proposal" />
+          ) : bucketOf(t.status) === "submitted" ? (
             <CheckCircle2 className="size-3.5 shrink-0 text-active" aria-label="Submitted" />
+          ) : jobs[t.id]?.status === "done" ? (
+            <Sparkles className="size-3.5 shrink-0 text-accent" aria-label="Proposal ready" />
           ) : (
             <span className="size-1.5 shrink-0" />
           )}

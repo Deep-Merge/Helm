@@ -40,6 +40,8 @@ class GenerateBidRequest(BaseModel):
     model_tier: Literal["auto", "standard", "premium"] = "auto"
     analyze_only: bool = False
     clarifications: list[dict] = Field(default_factory=list)
+    # Return the latest saved proposal instead of writing a new one, if there is one.
+    reuse_latest: bool = False
 
 
 class AnalyzeRequest(BaseModel):

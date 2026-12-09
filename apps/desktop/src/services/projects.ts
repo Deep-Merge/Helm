@@ -54,13 +54,21 @@ export interface GeneratedBid {
   bid_amount: number | null;
   delivery_days: number | null;
   questions: string[];
+  model_used?: string | null;
+  /** The project already had a proposal and it was returned instead of writing a new one. */
+  reused?: boolean;
+  portfolio_used?: string | null;
 }
 
-export function generateBid(project: Project, signal?: AbortSignal): Promise<GeneratedBid> {
+export function generateBid(
+  project: Project,
+  { signal, reuseLatest = false }: { signal?: AbortSignal; reuseLatest?: boolean } = {},
+): Promise<GeneratedBid> {
   return api("/bids/generate", {
     method: "POST",
     signal,
     json: {
+      reuse_latest: reuseLatest,
       project_id: project.id,
       freelancer_project_id: project.freelancer_project_id,
       url: project.url,
