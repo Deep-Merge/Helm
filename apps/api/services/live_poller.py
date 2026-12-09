@@ -24,7 +24,7 @@ import asyncio
 import json
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import urlencode
 
@@ -48,6 +48,7 @@ LATEST_PAGE_SIZE = 20
 MAX_CATCHUP_PAGES = 5
 DETAIL_BATCH = 50
 ACTIVE_FILTER_NAME = "Desktop"
+AUTO_SEEN_EVERY_SEC = 600
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Helm/0.1"}
 
 
@@ -92,6 +93,7 @@ class LivePoller:
         self.client: httpx.AsyncClient | None = None
         self.task: asyncio.Task | None = None
         self.inflight: set[str] = set()  # ids being fetched/saved right now (poller or socket)
+        self.next_auto_seen = 0.0
         self.alerts = AlertSocket(self._on_alert, self._filter_skills, lambda: self._publish("status", self.status()))
         self.state: dict[str, Any] = {
             "running": False,
@@ -161,6 +163,9 @@ class LivePoller:
                 self._publish("status", self.status())
                 await asyncio.sleep(10)
                 continue
+            if time.monotonic() >= self.next_auto_seen:
+                self.next_auto_seen = time.monotonic() + AUTO_SEEN_EVERY_SEC
+                await self._auto_seen()
             if self.slow_until and time.monotonic() > self.slow_until:
                 self.interval, self.slow_until = self.base_interval, 0.0
                 self.state["interval_sec"] = self.interval
@@ -248,6 +253,23 @@ class LivePoller:
                 self._announce(stored)
         await asyncio.to_thread(_set_cursor, self.backend, self.user_id, GLOBAL_DISCOVER_FP, now)
         self._publish("status", self.status())
+
+    # ---- New tab housekeeping ----------------------------------------------
+
+    async def _auto_seen(self) -> None:
+        """New keeps only today's and yesterday's projects; older unopened ones become Seen."""
+        if not hasattr(self.backend, "mark_old_new_as_seen"):
+            return
+        local_now = datetime.now().astimezone()
+        yesterday = (local_now - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        try:
+            moved = await asyncio.to_thread(self.backend.mark_old_new_as_seen, self.user_id, yesterday.isoformat())
+        except Exception as exc:
+            log.warning("auto-seen failed: %s", exc)
+            return
+        if moved:
+            log.info("moved %d projects posted before %s to Seen", moved, yesterday.date())
+            self._publish("projects", {"new": 0, "matching": []})  # the app refreshes its list and counts
 
     # ---- live alerts ------------------------------------------------------
 

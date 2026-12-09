@@ -280,6 +280,39 @@ def cleanup_old_projects(user_id: str, older_than_days: int = 10) -> int:
     return len(ids)
 
 
+def mark_old_new_as_seen(user_id: str, posted_before: str) -> int:
+    """Projects still "new" that were posted before `posted_before` become "viewed" (Seen).
+
+    Keeps the New tab to recent projects. Never touches submitted/ignored ones.
+    """
+    with get_cursor() as cur:
+        cur.execute(
+            """
+            WITH old AS (
+              SELECT p.id, p.freelancer_project_id
+              FROM projects p
+              LEFT JOIN user_project_status ups
+                ON ups.user_id = p.user_id AND ups.freelancer_project_id = p.freelancer_project_id
+              WHERE p.user_id = %s
+                AND p.freelancer_project_id IS NOT NULL
+                AND COALESCE(p.first_seen_at, p.discovered_at) < %s
+                AND COALESCE(ups.status::text, 'new') = 'new'
+            ), upd AS (
+              INSERT INTO user_project_status (user_id, freelancer_project_id, status, updated_at)
+              SELECT %s, freelancer_project_id, 'viewed', now() FROM old
+              ON CONFLICT (user_id, freelancer_project_id)
+              DO UPDATE SET status = 'viewed', updated_at = now()
+              WHERE user_project_status.status = 'new'
+              RETURNING 1
+            )
+            UPDATE projects SET status = 'viewed'
+            WHERE id IN (SELECT id FROM old) AND status::text = 'new'
+            """,
+            (user_id, posted_before, user_id),
+        )
+        return cur.rowcount
+
+
 def get_project_status_map(user_id: str) -> dict[str, str]:
     rows = fetch_all(
         """
