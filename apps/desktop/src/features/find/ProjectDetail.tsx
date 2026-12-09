@@ -1,8 +1,10 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { Ban, Check, ExternalLink, Link2, Loader2, RotateCcw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Ban, Check, ClipboardList, ExternalLink, Link2, Loader2, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Flag } from "@/components/shared/Flag";
 import { Button } from "@/components/ui/Button";
+import { Kbd } from "@/components/ui/Kbd";
+import { projectDetailsText } from "@/lib/copy-details";
 import { useNow } from "@/hooks/useNow";
 import { longAge, postedAt } from "@/lib/format";
 import { errorMessage } from "@/services/api";
@@ -60,8 +62,8 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[860px] px-8 pt-6 pb-16">
-      <Header project={project} />
+    <div className="mx-auto w-full max-w-[1000px] px-8 pt-6 pb-16">
+      <Header project={project} details={fresh.details} />
       {error && <p className="mt-4 text-[12px] text-danger select-text">{error}</p>}
 
       <Facts project={project} details={fresh.details} loading={fresh.loading} error={fresh.error} />
@@ -93,70 +95,102 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
   );
 }
 
-function Header({ project: p }: { project: Project }) {
+type CopyWhat = "details" | "link";
+
+/** Fired by the C / L shortcuts; the matching tab's header copies and shows "Copied". */
+export const COPY_EVENT = "helm:copy";
+
+function Header({ project: p, details }: { project: Project; details: ProjectDetails | null }) {
   const now = useNow(5_000);
   const setStatus = useFind((s) => s.setStatus);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<CopyWhat | null>(null);
 
   const change = (status: "viewed" | "submitted" | "ignored") => {
     setError(null);
     setStatus(p.id, status).catch((e) => setError(errorMessage(e)));
   };
 
+  const copy = (what: CopyWhat) => {
+    const text = what === "link" ? p.url : projectDetailsText(p, details);
+    writeText(text)
+      .then(() => {
+        setCopied(what);
+        setTimeout(() => setCopied((c) => (c === what ? null : c)), 1600);
+      })
+      .catch((e) => setError(`Couldn't copy: ${errorMessage(e)}`));
+  };
+
+  // Keyboard shortcuts (C, L) reach the open tab through this event.
+  const copyRef = useRef(copy);
+  copyRef.current = copy;
+  useEffect(() => {
+    const onCopy = (e: Event) => {
+      const { id, what } = (e as CustomEvent<{ id: string; what: CopyWhat }>).detail;
+      if (id === p.id) copyRef.current(what);
+    };
+    window.addEventListener(COPY_EVENT, onCopy);
+    return () => window.removeEventListener(COPY_EVENT, onCopy);
+  }, [p.id]);
+
   return (
     <header>
-      <h1 className="text-xl leading-snug font-semibold tracking-tight select-text">{p.title}</h1>
-      <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-fg-muted tabular-nums">
-        <Flag code={p.client_country_flag} />
-        {[p.client_country, `posted ${longAge(postedAt(p), now)}`].filter(Boolean).join(" · ")}
-      </p>
-
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button variant="primary" onClick={() => void openExternal(p.url)} title="Open on Freelancer (O)">
-          <ExternalLink />
-          Open on Freelancer
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Copy link"
-          title={copied ? "Copied" : "Copy link"}
-          onClick={() => {
-            void writeText(p.url).then(() => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            });
-          }}
-        >
-          {copied ? <Check /> : <Link2 />}
-        </Button>
-        <div className="ml-auto flex gap-2">
-          {p.status === "submitted" ? (
-            <Button onClick={() => change("viewed")} title="Move back to Seen">
-              <RotateCcw />
-              Not submitted
-            </Button>
-          ) : (
-            <Button onClick={() => change("submitted")} title="I placed a bid (S)">
-              <Check />
-              Mark submitted
-            </Button>
-          )}
-          {p.status === "ignored" ? (
-            <Button variant="ghost" onClick={() => change("viewed")}>
-              <RotateCcw />
-              Restore
-            </Button>
-          ) : (
-            p.status !== "submitted" && (
-              <Button variant="ghost" onClick={() => change("ignored")} title="Not interested (X)">
-                <Ban />
-                Ignore
-              </Button>
-            )
-          )}
+      <div className="flex items-start gap-6">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl leading-snug font-semibold tracking-tight select-text">{p.title}</h1>
+          <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-fg-muted tabular-nums">
+            <Flag code={p.client_country_flag} />
+            {[p.client_country, `posted ${longAge(postedAt(p), now)}`].filter(Boolean).join(" · ")}
+          </p>
         </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <Button size="lg" onClick={() => copy("details")} title="Copy title, budget, client, rating, dates and description (C)">
+            {copied === "details" ? <Check className="text-active" /> : <ClipboardList />}
+            {copied === "details" ? "Copied" : "Copy details"}
+            <Kbd>C</Kbd>
+          </Button>
+          <Button size="lg" onClick={() => copy("link")} title="Copy the Freelancer link (L)">
+            {copied === "link" ? <Check className="text-active" /> : <Link2 />}
+            {copied === "link" ? "Copied" : "Copy link"}
+            <Kbd>L</Kbd>
+          </Button>
+          <Button size="lg" variant="accent" onClick={() => void openExternal(p.url)} title="Open on Freelancer in your browser (O)">
+            <ExternalLink />
+            Open on Freelancer
+            <Kbd>O</Kbd>
+          </Button>
+        </div>
+      </div>
+
+      <div className="mt-3 flex items-center gap-2">
+        {p.status === "submitted" ? (
+          <Button size="sm" onClick={() => change("viewed")} title="Move back to Seen">
+            <RotateCcw />
+            Not submitted
+          </Button>
+        ) : (
+          <Button size="sm" onClick={() => change("submitted")} title="I placed a bid (S)">
+            <Check />
+            Mark submitted
+            <Kbd>S</Kbd>
+          </Button>
+        )}
+        {p.status === "ignored" ? (
+          <Button size="sm" variant="ghost" onClick={() => change("viewed")}>
+            <RotateCcw />
+            Restore
+          </Button>
+        ) : (
+          p.status !== "submitted" && (
+            <Button size="sm" variant="ghost" onClick={() => change("ignored")} title="Not interested (X)">
+              <Ban />
+              Ignore
+              <Kbd>X</Kbd>
+            </Button>
+          )
+        )}
+        {p.status === "submitted" && <span className="text-[12px] text-active">You bid on this project</span>}
       </div>
       {error && <p className="mt-2 text-[12px] text-danger select-text">{error}</p>}
     </header>

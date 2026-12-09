@@ -1,7 +1,9 @@
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { List, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
+import { projectDetailsText } from "@/lib/copy-details";
 import { cn } from "@/lib/utils";
 import { openExternal } from "@/services/windows";
 import { useFind } from "@/stores/find";
@@ -9,7 +11,7 @@ import { useTabs } from "@/stores/tabs";
 import type { Pipeline, SortOrder } from "@/types/project";
 import { activeFilterCount, FilterPanel } from "./FilterPanel";
 import { LiveIndicator } from "./LiveIndicator";
-import { ProjectDetail } from "./ProjectDetail";
+import { COPY_EVENT, ProjectDetail } from "./ProjectDetail";
 import { ProjectList } from "./ProjectList";
 
 const PIPELINES: { value: Pipeline; label: string }[] = [
@@ -229,7 +231,8 @@ function ListView() {
 
 /**
  * List: ↑/↓ or J/K move, Enter opens (Ctrl+Enter in the background).
- * Anywhere: O opens on Freelancer, S marks submitted, X ignores, / searches,
+ * Anywhere: O opens on Freelancer, C copies the details, L copies the link,
+ * S marks submitted, X ignores, / searches,
  * Ctrl+W closes the tab, Ctrl+Tab / Ctrl+Shift+Tab switch tabs, Esc returns to the list.
  */
 function useKeyboard() {
@@ -273,6 +276,10 @@ function useKeyboard() {
         tabs.activate(null);
       } else if (key === "o" && target) {
         void openExternal(target.url);
+      } else if ((key === "c" || key === "l") && target) {
+        const what = key === "c" ? "details" : "link";
+        if (tab) window.dispatchEvent(new CustomEvent(COPY_EVENT, { detail: { id: tab.id, what } }));
+        else if (cursor) void writeText(what === "link" ? cursor.url : projectDetailsText(cursor, null));
       } else if (key === "s" && target && target.status !== "submitted") {
         void find.setStatus(target.id, "submitted").catch(() => undefined);
       } else if (key === "x" && target && target.status !== "ignored") {

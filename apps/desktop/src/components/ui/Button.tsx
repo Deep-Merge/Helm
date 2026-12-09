@@ -17,6 +17,7 @@ const button = cva(
       size: {
         sm: "h-7 px-2.5",
         md: "h-8 px-3",
+        lg: "h-9 px-3.5",
         icon: "size-8",
       },
     },

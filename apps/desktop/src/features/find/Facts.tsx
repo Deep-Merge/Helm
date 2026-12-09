@@ -2,15 +2,10 @@ import { Loader2, Star } from "lucide-react";
 import type { ReactNode } from "react";
 import { Flag } from "@/components/shared/Flag";
 import { useNow } from "@/hooks/useNow";
+import { languageName } from "@/lib/copy-details";
 import { longAge, postedAt } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Project, ProjectDetails } from "@/types/project";
-
-const LANGUAGES: Record<string, string> = {
-  en: "English", es: "Spanish", fr: "French", de: "German", it: "Italian", pt: "Portuguese",
-  ru: "Russian", zh: "Chinese", ja: "Japanese", ar: "Arabic", el: "Greek", nl: "Dutch",
-  pl: "Polish", tr: "Turkish", hi: "Hindi", id: "Indonesian", vi: "Vietnamese", ko: "Korean",
-};
 
 /** Key facts in a grid: budget, bids, posting time, bidding deadline, client. */
 export function Facts({ project: p, details: d, loading, error }: {
@@ -102,7 +97,7 @@ export function Facts({ project: p, details: d, loading, error }: {
           ) : endsIn > 0 ? (
             <>
               Ends in {formatLeft(endsIn)}
-              {d?.language && <span className="block text-fg-muted">{LANGUAGES[d.language] ?? d.language.toUpperCase()}</span>}
+              {d?.language && <span className="block text-fg-muted">{languageName(d.language)}</span>}
             </>
           ) : (
             <span className="text-danger">Ended</span>
