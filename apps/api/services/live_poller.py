@@ -7,6 +7,11 @@ Why this is fast:
 - New projects are saved and pushed straight to subscribers (the desktop UI's
   event stream), so nothing waits for the UI to poll.
 
+Fastest path: with a Freelancer login saved in Settings, `AlertSocket` also listens to
+Freelancer's live project alerts, which arrive the second a project is posted (about
+10-15 s before the public list shows it). Alerts for project ids we already know
+(reposts, resubmits) are ignored. The poller keeps running as the backup.
+
 Budget: Freelancer allows 200 requests/minute and 1000/hour per IP for anonymous
 calls (from its `ratelimit-limit` header). At 6 s that's 600/hour plus about one
 detail request per new batch. A 429 pauses polling (Retry-After, else 10 min)
@@ -25,6 +30,7 @@ from urllib.parse import urlencode
 
 import httpx
 
+from services.alert_socket import AlertSocket
 from services.discover import (
     FREELANCER_BACKOFF_SEC,
     GLOBAL_DISCOVER_FP,
@@ -85,6 +91,8 @@ class LivePoller:
         self.subscribers: set[asyncio.Queue[str]] = set()
         self.client: httpx.AsyncClient | None = None
         self.task: asyncio.Task | None = None
+        self.inflight: set[str] = set()  # ids being fetched/saved right now (poller or socket)
+        self.alerts = AlertSocket(self._on_alert, self._filter_skills, lambda: self._publish("status", self.status()))
         self.state: dict[str, Any] = {
             "running": False,
             "interval_sec": self.base_interval,
@@ -102,6 +110,7 @@ class LivePoller:
         self.task = asyncio.create_task(self._run(), name="live-poller")
 
     async def stop(self) -> None:
+        await self.alerts.stop()
         if self.task:
             self.task.cancel()
         if self.client:
@@ -126,7 +135,7 @@ class LivePoller:
                 pass  # a stalled client misses events; it refetches on reconnect
 
     def status(self) -> dict[str, Any]:
-        return dict(self.state)
+        return {**self.state, "alerts": dict(self.alerts.state)}
 
     # ---- loop ------------------------------------------------------------
 
@@ -134,6 +143,7 @@ class LivePoller:
         self.state["running"] = True
         self.client = httpx.AsyncClient(timeout=15.0, headers=HEADERS, http2=False)
         self.known = await asyncio.to_thread(self.backend.get_known_freelancer_ids, self.user_id)
+        self.alerts.start()  # known ids are loaded, so alerts can be told apart from reposts
         await self._catch_up()
         while True:
             started = time.monotonic()
@@ -215,7 +225,7 @@ class LivePoller:
         new_ids: list[str] = []
         for page in range(MAX_CATCHUP_PAGES):
             ids = await self._latest_ids(page * LATEST_PAGE_SIZE)
-            fresh = [i for i in ids if i not in self.known and i not in new_ids]
+            fresh = [i for i in ids if i not in self.known and i not in self.inflight and i not in new_ids]
             new_ids += fresh
             # Keep paging only while the whole page was new (more may be hidden behind it).
             if not ids or len(fresh) < len(ids):
@@ -227,13 +237,48 @@ class LivePoller:
         self.state["paused_until"] = None
 
         if new_ids:
-            items = await self._details(new_ids)
-            stored = await asyncio.to_thread(self._save, items)
+            self.inflight.update(new_ids)
+            try:
+                items = await self._details(new_ids)
+                stored = await asyncio.to_thread(self._save, items)
+            finally:
+                self.inflight.difference_update(new_ids)
             if stored:
                 self.state["last_new_at"] = now.isoformat()
                 self._announce(stored)
         await asyncio.to_thread(_set_cursor, self.backend, self.user_id, GLOBAL_DISCOVER_FP, now)
         self._publish("status", self.status())
+
+    # ---- live alerts ------------------------------------------------------
+
+    def _filter_skills(self) -> list[str]:
+        return (active_filters(self.backend, self.user_id) or {}).get("skills") or []
+
+    async def _on_alert(self, data: dict[str, Any]) -> None:
+        """A project alert from the socket. Only unknown ids are new projects."""
+        fid = str(data.get("id"))
+        if fid in self.known or fid in self.inflight:
+            return  # a repost/resubmit of something we have, or already being handled
+        self.inflight.add(fid)
+        try:
+            items: list[dict[str, Any]] = []
+            for attempt in range(3):  # the by-id lookup can lag the alert by a moment
+                try:
+                    items = await self._details([fid])
+                except RateLimited:
+                    break
+                except Exception as exc:
+                    log.info("alert %s details failed: %s", fid, exc)
+                if items:
+                    break
+                await asyncio.sleep(1.5 * (attempt + 1))
+            stored = await asyncio.to_thread(self._save, items) if items else []
+        finally:
+            self.inflight.discard(fid)
+        if stored:
+            self.state["last_new_at"] = datetime.now(timezone.utc).isoformat()
+            self._announce(stored)
+            self._publish("status", self.status())
 
     def _save(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         stored: list[dict[str, Any]] = []
