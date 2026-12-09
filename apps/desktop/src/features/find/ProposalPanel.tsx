@@ -5,6 +5,7 @@ import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Panel } from "@/components/ui/Panel";
+import { Kbd } from "@/components/ui/Kbd";
 import { Textarea } from "@/components/ui/Textarea";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/services/api";
@@ -43,6 +44,11 @@ function fromResult(r: GeneratedBid): Draft {
   };
 }
 
+/** Fired by the P / Q shortcuts; the matching tab's panel copies its proposal or questions. */
+export const PROPOSAL_COPY_EVENT = "helm:copy-proposal";
+
+type CopyWhat = "proposal" | "questions";
+
 /** "claude-opus-5-5" → "Opus 5.5". */
 function modelLabel(id: string | null): string | null {
   const m = id?.match(/^claude-([a-z]+)-(\d+)(?:-(\d+))?/);
@@ -61,6 +67,28 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
   const stop = useProposals((s) => s.stop);
   const navigate = useNavigate();
   const busy = job?.status === "writing";
+  const [flash, setFlash] = useState<CopyWhat | null>(null);
+  const [copyNote, setCopyNote] = useState<string | null>(null);
+
+  // P / Q: copy what's in the panel now, including unsaved edits.
+  useEffect(() => {
+    const onCopy = (e: Event) => {
+      const { id, what } = (e as CustomEvent<{ id: string; what: CopyWhat }>).detail;
+      if (id !== project.id) return;
+      const text = what === "proposal" ? draft?.text : draft?.questions.join("\n");
+      if (!text) {
+        setCopyNote(what === "proposal" ? "No proposal to copy yet." : "No questions to copy yet.");
+        setTimeout(() => setCopyNote(null), 2000);
+        return;
+      }
+      void writeText(text).then(() => {
+        setFlash(what);
+        setTimeout(() => setFlash(null), 1500);
+      });
+    };
+    window.addEventListener(PROPOSAL_COPY_EVENT, onCopy);
+    return () => window.removeEventListener(PROPOSAL_COPY_EVENT, onCopy);
+  }, [project.id, draft]);
 
   // A proposal written in the background (Ctrl+click) or by the button replaces the shown one.
   useEffect(() => {
@@ -142,14 +170,14 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
               />
             </label>
             <span className="text-[12px] text-fg-muted tabular-nums">{draft.text.length.toLocaleString()} characters</span>
-            <CopyButton text={draft.text} label="Copy proposal" variant="primary" className="ml-auto" />
+            <CopyButton text={draft.text} label="Copy proposal" shortcut="P" flash={flash === "proposal"} variant="primary" className="ml-auto" />
           </div>
 
           {draft.questions.length > 0 && (
             <div className="rounded-md border border-border bg-canvas">
               <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
                 <p className="text-[12px] font-semibold tracking-wide text-fg-muted uppercase">Strategic questions</p>
-                <CopyButton text={draft.questions.join("\n")} label="Copy all" size="sm" variant="ghost" />
+                <CopyButton text={draft.questions.join("\n")} label="Copy questions" shortcut="Q" flash={flash === "questions"} size="sm" variant="ghost" />
               </div>
               <ol className="divide-y divide-border">
                 {draft.questions.map((q, i) => (
@@ -166,6 +194,8 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
           )}
         </div>
       )}
+
+      {copyNote && <p className="border-t border-border px-5 py-2.5 text-[12px] text-fg-muted">{copyNote}</p>}
 
       {error && (
         <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3">
@@ -197,19 +227,23 @@ function Writing() {
   );
 }
 
-function CopyButton({ text, label, icon, size = "sm", variant = "secondary", className }: {
+function CopyButton({ text, label, icon, shortcut, flash = false, size = "sm", variant = "secondary", className }: {
   text: string;
   label?: string;
   icon?: boolean;
+  shortcut?: string;
+  /** Show "Copied" because a shortcut copied it. */
+  flash?: boolean;
   size?: "sm" | "icon";
   variant?: "primary" | "secondary" | "ghost";
   className?: string;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [clicked, setClicked] = useState(false);
+  const copied = clicked || flash;
   const copy = async () => {
     await writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    setClicked(true);
+    setTimeout(() => setClicked(false), 1500);
   };
   if (icon) {
     return (
@@ -219,9 +253,10 @@ function CopyButton({ text, label, icon, size = "sm", variant = "secondary", cla
     );
   }
   return (
-    <Button size={size} variant={variant} onClick={() => void copy()} className={className}>
+    <Button size={size} variant={variant} onClick={() => void copy()} className={className} title={shortcut ? `${label} (${shortcut})` : label}>
       {copied ? <Check /> : <Copy />}
       {copied ? "Copied" : label}
+      {shortcut && <Kbd>{shortcut}</Kbd>}
     </Button>
   );
 }

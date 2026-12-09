@@ -14,6 +14,7 @@ import type { Pipeline, SortOrder } from "@/types/project";
 import { activeFilterCount, FilterPanel } from "./FilterPanel";
 import { LiveIndicator } from "./LiveIndicator";
 import { COPY_EVENT, ProjectDetail } from "./ProjectDetail";
+import { PROPOSAL_COPY_EVENT } from "./ProposalPanel";
 import { ProjectList } from "./ProjectList";
 
 const PIPELINES: { value: Pipeline; label: string }[] = [
@@ -257,8 +258,9 @@ function ListView() {
 
 /**
  * List: ↑/↓ or J/K move, Enter opens (Ctrl+Enter in the background).
- * Anywhere: O opens on Freelancer, C copies the details, L copies the link,
- * S marks submitted, X ignores, / searches,
+ * Anywhere: O opens on Freelancer, C copies the details, D copies the link,
+ * S marks submitted, X ignores, / searches.
+ * Project tab: P copies the proposal, Q copies the strategic questions.
  * Ctrl+W closes the tab, Ctrl+Tab / Ctrl+Shift+Tab switch tabs, Esc returns to the list.
  */
 function useKeyboard() {
@@ -306,6 +308,10 @@ function useKeyboard() {
         const what = key === "c" ? "details" : "link";
         if (tab) window.dispatchEvent(new CustomEvent(COPY_EVENT, { detail: { id: tab.id, what } }));
         else if (cursor) void writeText(what === "link" ? cursor.url : projectDetailsText(cursor, null));
+      } else if ((key === "p" || key === "q") && tab) {
+        window.dispatchEvent(
+          new CustomEvent(PROPOSAL_COPY_EVENT, { detail: { id: tab.id, what: key === "p" ? "proposal" : "questions" } }),
+        );
       } else if (key === "s" && target) {
         // S toggles: marks submitted, or takes the mark off again.
         const on = bucketOf(target.status) === "submitted";
