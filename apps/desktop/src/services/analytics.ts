@@ -11,9 +11,14 @@ export interface AnalyticsSummary {
     found: number;
     submitted_of_found: number;
     data_since: string | null;
+    matching: number;
+    matching_today: number;
+    submitted_of_matching: number;
   };
-  daily: { date: string; submitted: number; found: number }[];
-  hourly: { hour: number; posted: number }[];
+  daily: { date: string; submitted: number; found: number; matching: number }[];
+  hourly: { hour: number; posted: number; matching: number }[];
+  /** False when the Find page has no saved filter yet. */
+  filter_set: boolean;
   speed: { n: number; median_minutes: number | null; within_30m: number };
   skills: { skill: string; submitted: number; found: number }[];
 }

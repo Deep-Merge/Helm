@@ -412,4 +412,44 @@ def get_helm_summary(user_id: str, days: int, tz: str, *, persistent: bool = Fal
     backend = _backend(persistent)
     if not hasattr(backend, "get_helm_summary"):
         return None
-    return backend.get_helm_summary(user_id, days, tz)
+    summary = backend.get_helm_summary(user_id, days, tz)
+    _add_matching(summary, backend, user_id, days, tz)
+    return summary
+
+
+def _add_matching(summary: dict[str, Any], backend, user_id: str, days: int, tz: str) -> None:
+    """Count the projects that pass the Find page's saved filter, per local day and hour."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    from services.live_poller import active_filters
+
+    filters = active_filters(backend, user_id)
+    summary["filter_set"] = filters is not None
+    if filters is None:
+        filters = {}
+    filters.pop("days", None)  # the page has its own time range
+    zone = ZoneInfo(tz)
+    today = datetime.now(zone).date()
+    start = today - timedelta(days=days - 1)
+    by_day: dict[str, int] = {}
+    by_hour = [0] * 24
+    found = today_n = submitted = 0
+    items, _total = backend.list_projects(user_id, limit=1_000_000, filters=filters)
+    for p in items:
+        raw = p.get("freelancer_posted_at") or p.get("first_seen_at")
+        if not raw:
+            continue
+        at = (raw if isinstance(raw, datetime) else datetime.fromisoformat(str(raw))).astimezone(zone)
+        if at.date() < start:
+            continue
+        found += 1
+        today_n += at.date() == today
+        submitted += p.get("status") == "submitted"
+        by_day[at.date().isoformat()] = by_day.get(at.date().isoformat(), 0) + 1
+        by_hour[at.hour] += 1
+    for d in summary["daily"]:
+        d["matching"] = by_day.get(d["date"], 0)
+    for h in summary["hourly"]:
+        h["matching"] = by_hour[h["hour"]]
+    summary["totals"].update(matching=found, matching_today=today_n, submitted_of_matching=submitted)

@@ -84,11 +84,15 @@ function Summary({ data }: { data: AnalyticsSummary }) {
     <div className="space-y-4">
       <div className="grid grid-cols-4 gap-3">
         <Stat label="Bids submitted" sub={rangeLabel} value={t.submitted} delta={delta(t.submitted, t.submitted_prev)} />
-        <Stat label="Submitted today" value={t.submitted_today} sub={`${t.found_today.toLocaleString()} new projects found today`} />
+        <Stat
+          label="Submitted today"
+          value={t.submitted_today}
+          sub={`${t.matching_today.toLocaleString()} match your filter · ${t.found_today.toLocaleString()} found today`}
+        />
         <Stat
           label="Bid rate"
-          value={t.found ? `${((t.submitted_of_found / t.found) * 100).toFixed(1)}%` : "—"}
-          sub={`${t.submitted_of_found} of ${t.found.toLocaleString()} found, ${projectWindow}`}
+          value={t.matching ? `${((t.submitted_of_matching / t.matching) * 100).toFixed(1)}%` : "—"}
+          sub={`${t.submitted_of_matching} of ${t.matching.toLocaleString()} matching projects, ${projectWindow}`}
         />
         <Stat
           label="Time to submit"
@@ -102,10 +106,7 @@ function Summary({ data }: { data: AnalyticsSummary }) {
       </Card>
 
       <div className="grid grid-cols-[3fr_2fr] gap-4">
-        <Card title="When projects are posted" note={`your time · ${projectWindow}`}>
-          <BarChart ariaLabel="Projects posted by hour of day" height={150} bars={hourBars(data)} />
-          <PeakHours data={data} />
-        </Card>
+        <PostingHours data={data} window={projectWindow} />
         <Card title="Skills you bid on most" note={projectWindow}>
           <SkillList skills={data.skills} />
         </Card>
@@ -114,12 +115,15 @@ function Summary({ data }: { data: AnalyticsSummary }) {
   );
 }
 
-function Card({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+function Card({ title, note, action, children }: { title: string; note?: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="rounded-md border border-border bg-surface px-5 pt-4 pb-5">
-      <header className="mb-4 flex items-baseline justify-between gap-4">
-        <h2 className="text-[13px] font-semibold">{title}</h2>
-        {note && <span className="text-[12px] text-fg-muted">{note}</span>}
+      <header className="mb-4 flex items-center justify-between gap-4">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <h2 className="shrink-0 text-[13px] font-semibold">{title}</h2>
+          {note && <span className="truncate text-[12px] text-fg-muted">{note}</span>}
+        </div>
+        {action}
       </header>
       {children}
     </section>
@@ -144,19 +148,59 @@ function Stat({ label, value, sub, delta }: { label: string; value: number | str
           </span>
         )}
       </div>
-      <div className="mt-1.5 truncate text-[12px] text-fg-muted" title={sub}>
+      <div className="mt-1.5 text-[12px] leading-snug text-fg-muted">
         {sub}
       </div>
     </div>
   );
 }
 
-function PeakHours({ data }: { data: AnalyticsSummary }) {
-  const top = [...data.hourly].filter((h) => h.posted > 0).sort((a, b) => b.posted - a.posted).slice(0, 3);
+type HourSeries = "matching" | "posted";
+const HOUR_SERIES_KEY = "helm.analytics.hours";
+
+/** Projects posted per hour of the day: only those matching the Find filter, or all of them. */
+function PostingHours({ data, window }: { data: AnalyticsSummary; window: string }) {
+  const [series, setSeries] = useState<HourSeries>(() =>
+    localStorage.getItem(HOUR_SERIES_KEY) === "posted" ? "posted" : "matching",
+  );
+  const pick = (s: HourSeries) => {
+    localStorage.setItem(HOUR_SERIES_KEY, s);
+    setSeries(s);
+  };
+  return (
+    <Card
+      title="When projects are posted"
+      note={window}
+      action={
+        <Segmented
+          label="Which projects"
+          value={series}
+          onChange={pick}
+          options={[
+            { value: "matching", label: "Your filter" },
+            { value: "posted", label: "All projects" },
+          ]}
+        />
+      }
+    >
+      {series === "matching" && !data.filter_set ? (
+        <p className="text-[13px] text-fg-muted">Set a filter on Find projects to see when matching projects are posted.</p>
+      ) : (
+        <>
+          <BarChart ariaLabel="Projects posted by hour of day" height={150} bars={hourBars(data, series)} />
+          <PeakHours data={data} series={series} />
+        </>
+      )}
+    </Card>
+  );
+}
+
+function PeakHours({ data, series }: { data: AnalyticsSummary; series: HourSeries }) {
+  const top = [...data.hourly].filter((h) => h[series] > 0).sort((a, b) => b[series] - a[series]).slice(0, 3);
   if (!top.length) return null;
   return (
     <p className="mt-4 text-[12px] text-fg-muted">
-      Busiest hours:{" "}
+      Busiest hours (your time):{" "}
       <span className="text-fg">{top.map((h) => hourRange(h.hour)).join(", ")}</span>
     </p>
   );
@@ -209,18 +253,18 @@ function dailyBars(data: AnalyticsSummary): Bar[] {
       value: d.submitted,
       label: isLast ? "Today" : (n - 1 - i) % every === 0 && n - 1 - i > every / 2 ? date.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "",
       title: isLast ? "Today" : date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }),
-      detail: `${d.submitted} ${d.submitted === 1 ? "bid" : "bids"}${d.found ? ` · ${d.found.toLocaleString()} found` : ""}`,
+      detail: `${d.submitted} ${d.submitted === 1 ? "bid" : "bids"}${d.found ? ` · ${d.matching} matching of ${d.found.toLocaleString()} found` : ""}`,
     };
   });
 }
 
-function hourBars(data: AnalyticsSummary): Bar[] {
+function hourBars(data: AnalyticsSummary, series: HourSeries): Bar[] {
   return data.hourly.map((h) => ({
     key: String(h.hour),
-    value: h.posted,
+    value: h[series],
     label: h.hour % 6 === 0 ? hourLabel(h.hour) : "",
     title: hourRange(h.hour),
-    detail: `${h.posted.toLocaleString()} projects posted`,
+    detail: `${h.matching.toLocaleString()} match your filter · ${h.posted.toLocaleString()} posted in all`,
   }));
 }
 
