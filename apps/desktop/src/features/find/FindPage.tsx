@@ -1,12 +1,12 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { List, Search, SlidersHorizontal, X } from "lucide-react";
+import { CheckCircle2, List, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { projectDetailsText } from "@/lib/copy-details";
 import { cn } from "@/lib/utils";
 import { openExternal } from "@/services/windows";
-import { useFind } from "@/stores/find";
+import { bucketOf, useFind } from "@/stores/find";
 import { useTabs } from "@/stores/tabs";
 import type { Pipeline, SortOrder } from "@/types/project";
 import { activeFilterCount, FilterPanel } from "./FilterPanel";
@@ -79,7 +79,11 @@ function TabStrip() {
           onMouseDown={(e) => e.button === 1 && e.preventDefault()}
           className={cn(tabClass(active === t.id), "group max-w-[220px] pr-1.5")}
         >
-          <span className={cn("size-1.5 shrink-0 rounded-full", t.status === "submitted" ? "bg-active" : "bg-transparent")} />
+          {bucketOf(t.status) === "submitted" ? (
+            <CheckCircle2 className="size-3.5 shrink-0 text-active" aria-label="Submitted" />
+          ) : (
+            <span className="size-1.5 shrink-0" />
+          )}
           <span className="truncate">{t.title}</span>
           <button
             type="button"

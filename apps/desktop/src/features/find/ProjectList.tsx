@@ -1,4 +1,4 @@
-import { Inbox, Loader2, Star } from "lucide-react";
+import { CheckCircle2, Inbox, Loader2, Star } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Flag } from "@/components/shared/Flag";
 import { Button } from "@/components/ui/Button";
@@ -82,6 +82,9 @@ function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
   onOpen: (background: boolean) => void;
 }) {
   const unread = p.status === "new";
+  const submitted = p.status === "submitted" || p.status === "won" || p.status === "lost";
+  // Opened projects fade back so the unread ones stand out; hover brings them back.
+  const dim = !unread && !cursor && !inTab;
   const budget = shortBudget(p);
   const age = shortAge(postedAt(p), now);
   const recent = age === "now" || age.endsWith("s");
@@ -98,7 +101,7 @@ function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
       onAuxClick={(e) => e.button === 1 && onOpen(true)}
       onMouseDown={(e) => e.button === 1 && e.preventDefault()} // no autoscroll on middle-click
       className={cn(
-        "relative cursor-default rounded-md border px-4 py-3 transition-colors duration-(--duration-fast)",
+        "group relative cursor-default rounded-md border px-4 py-3 transition-colors duration-(--duration-fast)",
         cursor
           ? "border-accent/50 bg-elevated/60"
           : fresh
@@ -106,19 +109,29 @@ function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
             : "border-transparent hover:border-border hover:bg-surface",
       )}
     >
-      <div className="flex items-start gap-3">
+      <div
+        className={cn(
+          "flex items-start gap-3 transition-opacity duration-(--duration-fast)",
+          dim && (p.status === "ignored" ? "opacity-40 group-hover:opacity-90" : "opacity-55 group-hover:opacity-100"),
+        )}
+      >
         <span
           aria-label={unread ? "Not opened yet" : undefined}
-          className={cn("mt-[7px] size-1.5 shrink-0 rounded-full", unread ? "bg-accent" : "bg-transparent")}
+          className={cn("mt-[6px] size-2 shrink-0 rounded-full", unread ? "bg-accent" : "bg-transparent")}
         />
         <div className="min-w-0 flex-1">
           {/* Title and age */}
           <div className="flex items-baseline gap-4">
-            <p className={cn("flex-1 truncate text-[14px]", unread ? "font-semibold text-fg" : "font-medium text-fg/80")}>
+            <p className={cn("flex-1 truncate text-[14px]", unread ? "font-semibold text-fg" : "font-normal text-fg/80")}>
               {p.title}
             </p>
             {inTab && <span className="shrink-0 text-[11px] text-accent">Open in tab</span>}
-            {p.status === "submitted" && <span className="shrink-0 text-[11px] text-active">Submitted</span>}
+            {submitted && (
+              <span className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-active">
+                <CheckCircle2 className="size-3" />
+                {p.status === "won" ? "Won" : p.status === "lost" ? "Lost" : "Submitted"}
+              </span>
+            )}
             {p.status === "ignored" && <span className="shrink-0 text-[11px] text-fg-muted">Ignored</span>}
             <span
               className={cn("w-9 shrink-0 text-right text-[12px] tabular-nums", recent ? "font-medium text-active" : "text-fg-muted")}
