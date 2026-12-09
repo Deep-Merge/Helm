@@ -284,8 +284,10 @@ function useKeyboard() {
         const what = key === "c" ? "details" : "link";
         if (tab) window.dispatchEvent(new CustomEvent(COPY_EVENT, { detail: { id: tab.id, what } }));
         else if (cursor) void writeText(what === "link" ? cursor.url : projectDetailsText(cursor, null));
-      } else if (key === "s" && target && target.status !== "submitted") {
-        void find.setStatus(target.id, "submitted").catch(() => undefined);
+      } else if (key === "s" && target) {
+        // S toggles: marks submitted, or takes the mark off again.
+        const on = bucketOf(target.status) === "submitted";
+        void find.setStatus(target.id, on ? "viewed" : "submitted").catch(() => undefined);
       } else if (key === "x" && target && target.status !== "ignored") {
         void find.setStatus(target.id, "ignored").catch(() => undefined);
       } else if (key === "/" && !tab) {

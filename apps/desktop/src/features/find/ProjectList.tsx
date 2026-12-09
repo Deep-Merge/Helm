@@ -83,7 +83,8 @@ function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
 }) {
   const unread = p.status === "new";
   const submitted = p.status === "submitted" || p.status === "won" || p.status === "lost";
-  // Opened projects fade back so the unread ones stand out; hover brings them back.
+  // Three looks: new = bright with a dot, seen = faded, submitted = green tint.
+  // Hover, the keyboard cursor or an open tab bring a row back to full strength.
   const dim = !unread && !cursor && !inTab;
   const budget = shortBudget(p);
   const age = shortAge(postedAt(p), now);
@@ -103,16 +104,25 @@ function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
       className={cn(
         "group relative cursor-default rounded-md border px-4 py-3 transition-colors duration-(--duration-fast)",
         cursor
-          ? "border-accent/50 bg-elevated/60"
-          : fresh
-            ? "border-accent/25 bg-accent/6 hover:bg-accent/10"
-            : "border-transparent hover:border-border hover:bg-surface",
+          ? submitted
+            ? "border-accent/50 bg-active/10"
+            : "border-accent/50 bg-elevated/60"
+          : submitted
+            ? "border-active/20 bg-active/[0.06] hover:border-active/35 hover:bg-active/10"
+            : fresh
+              ? "border-accent/25 bg-accent/6 hover:bg-accent/10"
+              : "border-transparent hover:border-border hover:bg-surface",
       )}
     >
       <div
         className={cn(
           "flex items-start gap-3 transition-opacity duration-(--duration-fast)",
-          dim && (p.status === "ignored" ? "opacity-40 group-hover:opacity-90" : "opacity-55 group-hover:opacity-100"),
+          dim &&
+            (p.status === "ignored"
+              ? "opacity-40 group-hover:opacity-90"
+              : submitted
+                ? "opacity-80 group-hover:opacity-100"
+                : "opacity-55 group-hover:opacity-100"),
         )}
       >
         <span
@@ -126,14 +136,8 @@ function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
               {p.title}
             </p>
             {inTab && <span className="shrink-0 text-[11px] text-accent">Open in tab</span>}
-            {submitted && (
-              <span className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-active">
-                <CheckCircle2 className="size-3" />
-                {p.status === "won" ? "Won" : p.status === "lost" ? "Lost" : "Submitted"}
-              </span>
-            )}
             {p.status === "ignored" && <span className="shrink-0 text-[11px] text-fg-muted">Ignored</span>}
-            {!submitted && <SubmitButton id={p.id} visible={cursor} />}
+            <SubmitToggle id={p.id} status={p.status} visible={cursor} />
             <span
               className={cn("w-9 shrink-0 text-right text-[12px] tabular-nums", recent ? "font-medium text-active" : "text-fg-muted")}
               title={new Date(postedAt(p)).toLocaleString()}
@@ -175,26 +179,36 @@ function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
   );
 }
 
-/** Marks a project submitted straight from the list. Shows on hover or on the selected row (S does the same). */
-function SubmitButton({ id, visible }: { id: string; visible: boolean }) {
+/**
+ * Submitted toggle on each row (S does the same). Not submitted: a "Mark submitted" button that shows
+ * on hover. Submitted: a green "Submitted" badge; clicking it again takes the mark off.
+ */
+function SubmitToggle({ id, status, visible }: { id: string; status: string; visible: boolean }) {
   const setStatus = useFind((s) => s.setStatus);
+  const submitted = status === "submitted" || status === "won" || status === "lost";
+  const label = status === "won" ? "Won" : status === "lost" ? "Lost" : "Submitted";
   return (
     <button
       type="button"
-      title="Mark submitted (S)"
+      title={submitted ? "Click to remove the Submitted mark (S)" : "Mark submitted (S)"}
       onClick={(e) => {
         e.stopPropagation();
-        void setStatus(id, "submitted").catch(() => undefined);
+        void setStatus(id, submitted ? "viewed" : "submitted").catch(() => undefined);
       }}
       onAuxClick={(e) => e.stopPropagation()}
       className={cn(
-        "flex shrink-0 items-center gap-1 self-center rounded-sm border border-border bg-elevated px-2 py-0.5 text-[11px] font-medium text-fg-muted",
-        "transition-opacity duration-(--duration-fast) hover:border-active/40 hover:text-active",
-        visible ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+        "flex shrink-0 items-center gap-1 self-center rounded-sm border px-2 py-0.5 text-[11px] font-medium",
+        "transition-[opacity,color,border-color,background-color] duration-(--duration-fast)",
+        submitted
+          ? "border-active/30 bg-active/15 text-active hover:border-danger/40 hover:bg-danger/10 hover:text-danger"
+          : cn(
+              "border-border bg-elevated text-fg-muted hover:border-active/40 hover:text-active",
+              visible ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+            ),
       )}
     >
       <CheckCircle2 className="size-3" />
-      Mark submitted
+      {submitted ? label : "Mark submitted"}
     </button>
   );
 }

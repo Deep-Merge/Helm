@@ -154,9 +154,10 @@ function Header({ project: p, details }: { project: Project; details: ProjectDet
 
       <div className="mt-3 flex items-center gap-2">
         {p.status === "submitted" ? (
-          <Button size="sm" onClick={() => change("viewed")} title="Move back to Seen">
+          <Button size="sm" onClick={() => change("viewed")} title="Remove the Submitted mark (S)">
             <RotateCcw />
             Not submitted
+            <Kbd>S</Kbd>
           </Button>
         ) : (
           <Button size="sm" onClick={() => change("submitted")} title="I placed a bid (S)">
