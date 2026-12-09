@@ -219,7 +219,7 @@ function SubmitToggle({ id, status, visible }: { id: string; status: string; vis
   );
 }
 
-function ClientRating({ rating, reviews }: { rating?: number | null; reviews?: number | null }) {
+export function ClientRating({ rating, reviews }: { rating?: number | null; reviews?: number | null }) {
   if (!rating || rating <= 0) return <span className="text-fg-muted/70">New client</span>;
   return (
     <span className="flex items-center gap-1 tabular-nums" title={reviews ? `${reviews} reviews` : undefined}>

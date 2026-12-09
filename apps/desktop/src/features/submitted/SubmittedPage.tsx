@@ -1,35 +1,20 @@
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import {
-  AlertTriangle,
-  ArrowUpRight,
-  Check,
-  Clock,
-  Copy,
-  FileText,
-  PanelTop,
-  RotateCw,
-  Search,
-  Send,
-  Sparkles,
-  Undo2,
-} from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { AlertTriangle, ArrowLeft, ChevronRight, Clock, FileText, MessagesSquare, RotateCw, Search, Send, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Flag } from "@/components/shared/Flag";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Kbd } from "@/components/ui/Kbd";
 import { Segmented } from "@/components/ui/Segmented";
+import { ProjectDetail } from "@/features/find/ProjectDetail";
+import { ClientRating } from "@/features/find/ProjectList";
+import { PROPOSAL_COPY_EVENT } from "@/features/find/ProposalPanel";
+import { type DockSection, ScrollDock } from "@/features/find/ScrollDock";
 import { exactTime, postedAt, shortBudget } from "@/lib/format";
 import { dayKey, dayLabel, daysBetween, fmt, TZ_LABEL } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/services/api";
-import { setProjectStatus } from "@/services/projects";
 import { listSubmitted, type SubmittedItem, type SubmittedList } from "@/services/submitted";
-import { openExternal } from "@/services/windows";
-import { formatQuestions, useQuestionFormat } from "@/stores/questionFormat";
-import { useTabs } from "@/stores/tabs";
 
 const RANGES = [
   { value: 1, label: "Today" },
@@ -38,7 +23,14 @@ const RANGES = [
   { value: 0, label: "All" },
 ];
 const RANGE_KEY = "helm.submitted.days";
+const MAX_TAGS = 6;
 
+const DETAIL_SECTIONS: DockSection[] = [
+  { key: "proposal", label: "Proposal & questions", icon: Sparkles },
+  { key: "board", label: "Clarification board", icon: MessagesSquare },
+];
+
+/** List of submitted projects; opening one shows the full project page with its proposal. */
 export function SubmittedPage() {
   const [days, setDays] = useState<number>(() => {
     const saved = localStorage.getItem(RANGE_KEY);
@@ -49,7 +41,9 @@ export function SubmittedPage() {
   const [data, setData] = useState<SubmittedList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   // Search as you type, without a request per keystroke.
   useEffect(() => {
@@ -60,10 +54,8 @@ export function SubmittedPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const next = await listSubmitted(days || null, q);
-      setData(next);
+      setData(await listSubmitted(days || null, q));
       setError(null);
-      setSelectedId((id) => (id && next.items.some((x) => x.project.id === id) ? id : (next.items[0]?.project.id ?? null)));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -83,107 +75,131 @@ export function SubmittedPage() {
   };
 
   const items = data?.items ?? [];
-  const selected = items.find((x) => x.project.id === selectedId) ?? null;
+  const opened = items.find((x) => x.project.id === openId) ?? null;
 
-  const unsubmit = async (id: string) => {
-    try {
-      await setProjectStatus(id, "viewed");
-      useTabs.getState().setStatus(id, "viewed");
-      await load();
-    } catch (e) {
-      setError(errorMessage(e));
-    }
+  const open = (id: string) => {
+    setCursor(id);
+    setOpenId(id);
   };
+  const back = useCallback(() => {
+    setOpenId(null);
+    void load(); // the submitted mark may have been taken off on the project page
+  }, [load]);
 
-  useListKeys(items, selectedId, setSelectedId);
+  useKeys({ items, cursor, setCursor, openId, open, back });
 
   return (
-    <div className="mx-auto w-full max-w-[1320px] px-6 pt-5 pb-10">
-      <header className="mb-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Submitted</h1>
-          <p className="mt-1 text-[13px] text-fg-muted">Every project you bid on, with the proposal you sent.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-muted" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && setQuery("")}
-              placeholder="Search title, description, proposal"
-              spellCheck={false}
-              className="w-64 pl-8"
-            />
-          </div>
-          <Segmented label="Time range" value={days} options={RANGES} onChange={pickDays} />
-          <Button size="icon" onClick={() => void load()} title="Refresh" aria-label="Refresh" disabled={loading}>
-            <RotateCw className={cn(loading && "animate-spin")} />
-          </Button>
-        </div>
-      </header>
+    <div className="relative h-full">
+      {/* List (kept mounted so its scroll position survives opening a project) */}
+      <div ref={listRef} className={cn("h-full overflow-y-auto", openId && "hidden")}>
+        <div className="mx-auto w-full max-w-[1100px] px-6 pt-5 pb-12">
+          <header className="mb-5 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight">Submitted</h1>
+              <p className="mt-1 text-[13px] text-fg-muted">Every project you bid on. Open one to see your proposal and questions.</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-muted" />
+                <Input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+                  placeholder="Search title, description, proposal"
+                  spellCheck={false}
+                  className="w-64 pl-8"
+                />
+              </div>
+              <Segmented label="Time range" value={days} options={RANGES} onChange={pickDays} />
+              <Button size="icon" onClick={() => void load()} title="Refresh" aria-label="Refresh" disabled={loading}>
+                <RotateCw className={cn(loading && "animate-spin")} />
+              </Button>
+            </div>
+          </header>
 
-      {data && <StatsStrip stats={data.stats} />}
+          {data && <StatsStrip stats={data.stats} />}
 
-      {error && (
-        <div className="mb-4 flex items-center gap-2 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-[13px] text-danger">
-          <AlertTriangle className="size-4 shrink-0" />
-          {error}
-        </div>
-      )}
+          {error && (
+            <div className="mb-4 flex items-center gap-2 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-[13px] text-danger">
+              <AlertTriangle className="size-4 shrink-0" />
+              {error}
+            </div>
+          )}
 
-      {!data && !error ? (
-        <LoadingSkeleton />
-      ) : items.length === 0 ? (
-        <div className="pt-10">
-          <EmptyState
-            icon={Send}
-            title={q ? "No submitted projects match" : "Nothing submitted in this range"}
-            description={
-              q
-                ? "Try another word, or widen the time range."
-                : "Mark a project as submitted on Find projects (S, or the Submitted button) and it shows up here with its proposal."
-            }
-          />
+          {!data && !error ? (
+            <LoadingSkeleton />
+          ) : items.length === 0 ? (
+            <div className="pt-10">
+              <EmptyState
+                icon={Send}
+                title={q ? "No submitted projects match" : "Nothing submitted in this range"}
+                description={
+                  q
+                    ? "Try another word, or widen the time range."
+                    : "Mark a project as submitted on Find projects (S, or the Submitted button) and it shows up here with its proposal."
+                }
+              />
+            </div>
+          ) : (
+            <SubmittedGroups items={items} cursor={cursor} onOpen={open} matching={data?.matching ?? 0} />
+          )}
         </div>
-      ) : (
-        <div className="flex items-start gap-5">
-          <SubmittedListPane items={items} selectedId={selectedId} onSelect={setSelectedId} matching={data?.matching ?? 0} />
-          <div className="sticky top-0 min-w-0 flex-1">
-            {selected && <SubmissionDetail key={selected.project.id} item={selected} onUnsubmit={unsubmit} />}
-          </div>
-        </div>
-      )}
+        {!openId && <ScrollDock container={listRef} />}
+      </div>
+
+      {/* Detail */}
+      {openId && <DetailView key={openId} id={openId} item={opened} onBack={back} />}
     </div>
   );
 }
 
-// ---- Keyboard: ↑/↓ (or J/K) move through the list ---------------------------
+// ---- Keyboard ------------------------------------------------------------------
 
-function useListKeys(items: SubmittedItem[], selectedId: string | null, select: (id: string) => void) {
-  const ref = useRef({ items, selectedId });
-  ref.current = { items, selectedId };
+function useKeys(s: {
+  items: SubmittedItem[];
+  cursor: string | null;
+  setCursor: (id: string) => void;
+  openId: string | null;
+  open: (id: string) => void;
+  back: () => void;
+}) {
+  const ref = useRef(s);
+  ref.current = s;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.closest("input, textarea, [contenteditable], [aria-haspopup]")) return;
       if (e.altKey || e.metaKey || e.ctrlKey) return;
-      const { items, selectedId } = ref.current;
-      const i = items.findIndex((x) => x.project.id === selectedId);
+      const { items, cursor, setCursor, openId, open, back } = ref.current;
       const key = e.key.toLowerCase();
+
+      if (openId) {
+        if (key === "escape" || key === "backspace") back();
+        else if (key === "b" || key === "p" || key === "q")
+          window.dispatchEvent(new CustomEvent(PROPOSAL_COPY_EVENT, { detail: { id: openId, what: key === "q" ? "questions" : "proposal" } }));
+        else return;
+        e.preventDefault();
+        return;
+      }
+
+      const i = items.findIndex((x) => x.project.id === cursor);
       let next: SubmittedItem | undefined;
       if (key === "arrowdown" || key === "j") next = items[Math.min(items.length - 1, i + 1)];
       else if (key === "arrowup" || key === "k") next = items[Math.max(0, i - 1)];
-      else return;
+      else if (key === "enter" && cursor) {
+        e.preventDefault();
+        open(cursor);
+        return;
+      } else return;
       e.preventDefault();
       if (next) {
-        select(next.project.id);
+        setCursor(next.project.id);
         document.querySelector(`[data-submitted-id="${next.project.id}"]`)?.scrollIntoView({ block: "nearest" });
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [select]);
+  }, []);
 }
 
 // ---- Stats ---------------------------------------------------------------------
@@ -200,7 +216,7 @@ function StatsStrip({ stats }: { stats: SubmittedList["stats"] }) {
     },
   ];
   return (
-    <div className="mb-5 grid grid-cols-4 divide-x divide-border overflow-hidden rounded-md border border-border bg-surface">
+    <div className="mb-6 grid grid-cols-4 divide-x divide-border overflow-hidden rounded-md border border-border bg-surface">
       {tiles.map((t) => (
         <div key={t.label} className="px-5 py-3.5">
           <div className="text-[12px] text-fg-muted">{t.label}</div>
@@ -227,10 +243,21 @@ function dayHeading(key: string): string {
   return dayLabel(key, { weekday: "long", month: "short", day: "numeric" });
 }
 
-function SubmittedListPane({ items, selectedId, onSelect, matching }: {
+/** "4m", "1h 12m", "2d 3h" from posting to submitting. */
+function responseTime(item: SubmittedItem): { text: string; fast: boolean } | null {
+  if (!item.project.submitted_at) return null;
+  const ms = Date.parse(item.project.submitted_at) - Date.parse(postedAt(item.project));
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  const m = Math.round(ms / 60000);
+  const h = Math.floor(m / 60);
+  const text = m < 1 ? "<1m" : m < 60 ? `${m}m` : h < 48 ? `${h}h ${m % 60}m` : `${Math.floor(h / 24)}d ${h % 24}h`;
+  return { text, fast: m <= 30 };
+}
+
+function SubmittedGroups({ items, cursor, onOpen, matching }: {
   items: SubmittedItem[];
-  selectedId: string | null;
-  onSelect: (id: string) => void;
+  cursor: string | null;
+  onOpen: (id: string) => void;
   matching: number;
 }) {
   const groups = useMemo(() => {
@@ -245,71 +272,102 @@ function SubmittedListPane({ items, selectedId, onSelect, matching }: {
   }, [items]);
 
   return (
-    <div className="w-[44%] max-w-[560px] shrink-0">
+    <>
       {groups.map((g) => (
-        <section key={g.key} className="mb-4">
-          <div className="sticky top-0 z-10 mb-1 flex items-baseline justify-between bg-canvas/95 px-1 py-1.5 backdrop-blur">
+        <section key={g.key} className="mb-5">
+          <div className="sticky top-0 z-10 -mx-1 mb-1 flex items-baseline gap-2 bg-canvas/95 px-1 py-2 backdrop-blur">
             <h2 className="text-[11px] font-medium tracking-[0.08em] text-fg-muted uppercase">{dayHeading(g.key)}</h2>
-            <span className="text-[11px] text-fg-muted tabular-nums">{g.items.length}</span>
+            <span className="text-[11px] text-fg-muted/70 tabular-nums">{g.items.length}</span>
           </div>
           <ul className="space-y-1" role="listbox" aria-label={dayHeading(g.key)}>
             {g.items.map((item) => (
-              <SubmittedRow
-                key={item.project.id}
-                item={item}
-                active={item.project.id === selectedId}
-                onSelect={() => onSelect(item.project.id)}
-              />
+              <SubmittedRow key={item.project.id} item={item} cursor={item.project.id === cursor} onOpen={() => onOpen(item.project.id)} />
             ))}
           </ul>
         </section>
       ))}
       {matching > items.length && (
-        <p className="px-1 text-[12px] text-fg-muted">Showing the latest {items.length} of {matching}. Search or narrow the range to find older ones.</p>
+        <p className="text-[12px] text-fg-muted">Showing the latest {items.length} of {matching}. Search or narrow the range to find older ones.</p>
       )}
-    </div>
+    </>
   );
 }
 
-function SubmittedRow({ item, active, onSelect }: { item: SubmittedItem; active: boolean; onSelect: () => void }) {
+function SubmittedRow({ item, cursor, onOpen }: { item: SubmittedItem; cursor: boolean; onOpen: () => void }) {
   const p = item.project;
+  const bid = item.bid;
   const budget = shortBudget(p);
   const sign = p.bid_currency_sign || "$";
+  const snippet = p.description.replace(/\s+/g, " ").trim();
+  const extraTags = p.skills.length - MAX_TAGS;
+  const speed = responseTime(item);
+
   return (
     <li
       data-submitted-id={p.id}
       role="option"
-      aria-selected={active}
-      onClick={onSelect}
+      aria-selected={cursor}
+      onClick={onOpen}
+      title="Open to see the proposal and full project"
       className={cn(
-        "relative cursor-default rounded-md border px-3.5 py-2.5 transition-colors",
-        active ? "border-accent/35 bg-accent/[0.07]" : "border-transparent hover:border-border hover:bg-surface",
+        "group relative cursor-default rounded-md border px-4 py-3 transition-colors duration-(--duration-fast)",
+        cursor ? "border-accent/35 bg-accent/[0.06]" : "border-transparent hover:border-border hover:bg-surface",
       )}
     >
-      {active && <span aria-hidden className="absolute top-2.5 bottom-2.5 left-0 w-[2px] rounded-full bg-accent" />}
-      <div className="flex items-baseline gap-3">
-        <p className={cn("flex-1 truncate text-[13.5px]", active ? "font-medium text-fg" : "text-fg/90")}>{p.title}</p>
-        <span className="shrink-0 text-[12px] text-fg-muted tabular-nums">{fmt(submittedAt(item), { hour: "numeric", minute: "2-digit" })}</span>
-      </div>
-      <div className="mt-1 flex items-center gap-x-3 text-[12px] text-fg-muted">
-        {budget && <span className="tabular-nums text-fg/75">{budget}</span>}
-        {p.client_country && (
-          <span className="flex min-w-0 items-center gap-1.5">
-            <Flag code={p.client_country_flag} />
-            <span className="truncate">{p.client_country}</span>
-          </span>
-        )}
-        <span className="ml-auto shrink-0">
-          {item.bid ? (
-            <span className="inline-flex items-center gap-1 rounded-[5px] bg-active/10 px-1.5 py-px text-[11px] font-medium text-active tabular-nums">
-              <FileText className="size-3" />
-              {item.bid.bid_amount != null ? `${sign}${item.bid.bid_amount.toLocaleString("en-US")}` : "Proposal"}
-              {item.bid.delivery_days != null && ` · ${item.bid.delivery_days}d`}
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          {/* Title and submitted time */}
+          <div className="flex items-baseline gap-4">
+            <p className="flex-1 truncate text-[14px] font-medium text-fg">{p.title}</p>
+            <span className="shrink-0 text-[12px] whitespace-nowrap text-fg-muted tabular-nums" title="When you submitted">
+              Submitted {fmt(submittedAt(item), { hour: "numeric", minute: "2-digit", second: "2-digit" })} {TZ_LABEL}
             </span>
-          ) : (
-            <span className="text-[11px] text-fg-muted/60">No proposal saved</span>
-          )}
-        </span>
+          </div>
+
+          {/* Basic stats */}
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-fg-muted">
+            {budget && <span className="font-medium text-fg/85 tabular-nums">{budget}</span>}
+            {p.client_country && (
+              <span className="flex items-center gap-1.5">
+                <Flag code={p.client_country_flag} />
+                {p.client_country}
+              </span>
+            )}
+            <ClientRating rating={p.client_rating} reviews={p.client_review_count} />
+            {p.bid_count != null && <span className="tabular-nums">{p.bid_count} {p.bid_count === 1 ? "bid" : "bids"}</span>}
+            {speed && (
+              <span className={cn("flex items-center gap-1 tabular-nums", speed.fast && "text-active")} title="Time from posting to your bid">
+                <Clock className="size-3" />
+                {speed.text}
+              </span>
+            )}
+          </div>
+
+          {/* Description */}
+          {snippet && <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-fg-muted">{snippet}</p>}
+
+          {/* Tags and your bid */}
+          <div className="mt-2 flex items-start gap-3">
+            <div className="flex flex-1 flex-wrap gap-1">
+              {p.skills.slice(0, MAX_TAGS).map((s) => (
+                <span key={s} className="rounded-[5px] bg-elevated px-1.5 py-px text-[11px] text-fg-muted">
+                  {s}
+                </span>
+              ))}
+              {extraTags > 0 && <span className="px-1 py-px text-[11px] text-fg-muted/70">+{extraTags}</span>}
+            </div>
+            {bid ? (
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-active/25 bg-active/10 px-2 py-0.5 text-[11.5px] font-medium text-active tabular-nums">
+                <FileText className="size-3" />
+                {bid.bid_amount != null ? `Bid ${sign}${bid.bid_amount.toLocaleString("en-US")}${p.budget_type === "hourly" ? "/h" : ""}` : "Proposal"}
+                {bid.delivery_days != null && <span className="text-active/75">· {bid.delivery_days}d</span>}
+              </span>
+            ) : (
+              <span className="shrink-0 py-0.5 text-[11.5px] text-fg-muted/60">No proposal saved</span>
+            )}
+          </div>
+        </div>
+        <ChevronRight className="mt-0.5 size-4 shrink-0 text-fg-muted/40 transition-colors group-hover:text-fg-muted" />
       </div>
     </li>
   );
@@ -317,265 +375,53 @@ function SubmittedRow({ item, active, onSelect }: { item: SubmittedItem; active:
 
 // ---- Detail --------------------------------------------------------------------
 
-/** "4m", "1h 12m", "2d 3h" between two timestamps. */
-function gap(fromIso: string, toIso: string): string | null {
-  const ms = Date.parse(toIso) - Date.parse(fromIso);
-  if (!Number.isFinite(ms) || ms < 0) return null;
-  const m = Math.round(ms / 60000);
-  if (m < 1) return "under a minute";
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  if (h < 48) return `${h}h ${m % 60}m`;
-  return `${Math.floor(h / 24)}d ${h % 24}h`;
-}
-
-function SubmissionDetail({ item, onUnsubmit }: { item: SubmittedItem; onUnsubmit: (id: string) => void }) {
-  const p = item.project;
-  const bid = item.bid;
-  const navigate = useNavigate();
-  const format = useQuestionFormat((s) => s.format);
-  const [copied, setCopied] = useState<"proposal" | "questions" | number | null>(null);
-  const [showDescription, setShowDescription] = useState(false);
+function DetailView({ id, item, onBack }: { id: string; item: SubmittedItem | null; onBack: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const speed = item ? responseTime(item) : null;
   const now = Date.now();
-  const sign = p.bid_currency_sign || "$";
-  const posted = postedAt(p);
-  const sent = submittedAt(item);
-  const speed = p.submitted_at ? gap(posted, p.submitted_at) : null;
-  const questions = bid?.questions ?? [];
-
-  const copy = useCallback(async (what: "proposal" | "questions" | number) => {
-    if (!bid) return;
-    const text =
-      what === "proposal" ? bid.proposal_text : what === "questions" ? formatQuestions(questions, format) : (questions[what] ?? "");
-    if (!text) return;
-    await writeText(text);
-    setCopied(what);
-    window.setTimeout(() => setCopied((c) => (c === what ? null : c)), 1400);
-  }, [bid, questions, format]);
-
-  // B (or P) copies the proposal, Q the questions — same keys as on a project tab.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.closest("input, textarea, [contenteditable], [aria-haspopup]")) return;
-      if (e.altKey || e.metaKey || e.ctrlKey) return;
-      const key = e.key.toLowerCase();
-      if (key === "b" || key === "p") void copy("proposal");
-      else if (key === "q") void copy("questions");
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [copy]);
-
-  const openTab = () => {
-    useTabs.getState().open({ id: p.id, title: p.title, url: p.url, status: p.status });
-    navigate("/");
-  };
 
   return (
-    <article className="max-h-[calc(100vh-140px)] overflow-y-auto rounded-md border border-border bg-surface animate-[submitted-in_160ms_ease-out]">
+    <div ref={ref} className="h-full overflow-y-auto animate-[submitted-in_160ms_ease-out]">
       <style>{"@keyframes submitted-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}"}</style>
 
-      {/* Header */}
-      <header className="border-b border-border px-6 pt-5 pb-4">
-        <div className="flex items-start justify-between gap-4">
-          <h2 className="text-[16px] leading-snug font-semibold tracking-tight select-text">{p.title}</h2>
-          <div className="flex shrink-0 items-center gap-1">
-            <Button size="sm" variant="ghost" onClick={openTab} title="Open the full project in a Find tab">
-              <PanelTop />
-              Open
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => void openExternal(p.url)} title="Open on Freelancer.com">
-              <ArrowUpRight />
-              Freelancer
-            </Button>
-          </div>
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-fg-muted">
-          {shortBudget(p) && <span className="font-medium text-fg/85 tabular-nums">{shortBudget(p)}</span>}
-          {p.client_country && (
-            <span className="flex items-center gap-1.5">
-              <Flag code={p.client_country_flag} />
-              {p.client_country}
-            </span>
-          )}
-          {p.bid_count != null && <span className="tabular-nums">{p.bid_count} {p.bid_count === 1 ? "bid" : "bids"}</span>}
-        </div>
-
-        {/* Timeline */}
-        <div className="mt-4 grid grid-cols-3 gap-3">
-          <Fact label={`Posted · ${shortDay(posted)}`} value={`${clock(posted)} ${TZ_LABEL}`} />
-          <Fact label={`You submitted · ${shortDay(sent)}`} value={`${clock(sent)} ${TZ_LABEL}`} />
-          <Fact
-            label="Response time"
-            value={speed ?? "—"}
-            icon={<Clock className="size-3" />}
-            tone={speed && Date.parse(sent) - Date.parse(posted) <= 30 * 60000 ? "good" : undefined}
-          />
-        </div>
-      </header>
-
-      {/* Proposal */}
-      <section className="px-6 py-5">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h3 className="flex items-center gap-2 text-[13px] font-semibold">
-            <Sparkles className="size-3.5 text-accent" />
-            Your proposal
-          </h3>
-          {bid && (
-            <Button size="sm" onClick={() => void copy("proposal")}>
-              {copied === "proposal" ? <Check className="text-active" /> : <Copy />}
-              {copied === "proposal" ? "Copied" : "Copy"}
-              <Kbd>B</Kbd>
-            </Button>
-          )}
-        </div>
-
-        {bid ? (
-          <>
-            <div className="mb-3 flex flex-wrap gap-2">
-              {bid.bid_amount != null && <Chip label="Bid" value={`${sign}${bid.bid_amount.toLocaleString("en-US")}${p.budget_type === "hourly" ? "/h" : ""}`} />}
-              {bid.delivery_days != null && <Chip label="Delivery" value={`${bid.delivery_days} ${bid.delivery_days === 1 ? "day" : "days"}`} />}
-              <Chip label="Words" value={String(bid.proposal_text.trim().split(/\s+/).filter(Boolean).length)} />
+      {/* Back bar */}
+      <div className="sticky top-0 z-20 border-b border-border bg-canvas/90 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-[1000px] items-center gap-4 px-8 py-2.5">
+          <Button size="sm" variant="ghost" onClick={onBack} className="-ml-2.5">
+            <ArrowLeft />
+            Submitted
+            <Kbd>Esc</Kbd>
+          </Button>
+          {item && (
+            <div className="ml-auto flex items-center gap-4 text-[12px] text-fg-muted tabular-nums">
+              <span className="flex items-center gap-1.5">
+                <Send className="size-3 text-active" />
+                Submitted {exactTime(submittedAt(item), now)}
+              </span>
+              {speed && (
+                <span className={cn("flex items-center gap-1", speed.fast && "text-active")}>
+                  <Clock className="size-3" />
+                  {speed.text} after posting
+                </span>
+              )}
             </div>
-            <div className="rounded-md border border-border bg-canvas px-4 py-3.5 text-[13.5px] leading-relaxed whitespace-pre-wrap text-fg/90 select-text">
-              {bid.proposal_text || <span className="text-fg-muted">Empty proposal.</span>}
-            </div>
-
-            {questions.length > 0 && (
-              <div className="mt-5">
-                <div className="mb-2 flex items-center justify-between">
-                  <h3 className="text-[13px] font-semibold">Strategic questions</h3>
-                  <Button size="sm" variant="ghost" onClick={() => void copy("questions")}>
-                    {copied === "questions" ? <Check className="text-active" /> : <Copy />}
-                    {copied === "questions" ? "Copied" : "Copy questions"}
-                    <Kbd>Q</Kbd>
-                  </Button>
-                </div>
-                <ol className="space-y-1.5">
-                  {questions.map((question, i) => (
-                    <li key={i} className="group flex items-start gap-3 rounded-md border border-border bg-canvas px-3.5 py-2.5">
-                      <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-accent/12 text-[11px] font-semibold text-accent tabular-nums">
-                        {i + 1}
-                      </span>
-                      <p className="flex-1 text-[13px] leading-relaxed text-fg/90 select-text">{question}</p>
-                      <button
-                        type="button"
-                        onClick={() => void copy(i)}
-                        className="shrink-0 rounded p-1 text-fg-muted opacity-0 transition-opacity group-hover:opacity-100 hover:text-fg"
-                        title="Copy this question"
-                        aria-label="Copy this question"
-                      >
-                        {copied === i ? <Check className="size-3.5 text-active" /> : <Copy className="size-3.5" />}
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            )}
-            {bid.created_at && (
-              <p className="mt-3 text-[11.5px] text-fg-muted">
-                Written {exactTime(bid.created_at, now)}
-                {bid.model_used && ` by ${modelName(bid.model_used)}`}
-              </p>
-            )}
-          </>
-        ) : (
-          <div className="flex flex-col items-center rounded-md border border-dashed border-border px-6 py-8 text-center">
-            <FileText className="size-5 text-fg-muted" />
-            <p className="mt-2 text-[13px] font-medium">No proposal saved in Helm</p>
-            <p className="mt-1 max-w-sm text-[12.5px] text-fg-muted">
-              This bid was sent without a proposal written in Helm. Proposals you write here (Ctrl+click a project) are kept with the bid.
-            </p>
-          </div>
-        )}
-      </section>
-
-      {/* Description */}
-      {p.description && (
-        <section className="border-t border-border px-6 py-5">
-          <h3 className="mb-2 text-[13px] font-semibold">Project description</h3>
-          <p
-            className={cn(
-              "text-[13px] leading-relaxed whitespace-pre-wrap text-fg-muted select-text",
-              !showDescription && "line-clamp-5",
-            )}
-          >
-            {p.description}
-          </p>
-          {p.description.length > 400 && (
-            <button type="button" onClick={() => setShowDescription((v) => !v)} className="mt-1.5 text-[12px] text-accent hover:underline">
-              {showDescription ? "Show less" : "Show full description"}
-            </button>
           )}
-        </section>
-      )}
-
-      <footer className="flex items-center justify-between border-t border-border px-6 py-3">
-        <span className="text-[11.5px] text-fg-muted">Times in {TZ_LABEL} · ↑/↓ to move</span>
-        <Button size="sm" variant="ghost" onClick={() => onUnsubmit(p.id)} title="Take the submitted mark off this project">
-          <Undo2 />
-          Not submitted
-        </Button>
-      </footer>
-    </article>
-  );
-}
-
-function shortDay(iso: string): string {
-  const key = dayKey(iso);
-  const diff = daysBetween(key, dayKey(Date.now()));
-  return diff === 0 ? "Today" : diff === 1 ? "Yesterday" : dayLabel(key, { month: "short", day: "numeric" });
-}
-
-function clock(iso: string): string {
-  return fmt(iso, { hour: "numeric", minute: "2-digit", second: "2-digit" });
-}
-
-function modelName(id: string): string {
-  const m = id.match(/^claude-([a-z]+)-(\d+)(?:-(\d+))?/);
-  if (!m) return id;
-  const [, family = "", major = "", minor] = m;
-  return `Claude ${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ""}`;
-}
-
-function Fact({ label, value, icon, tone }: { label: string; value: string; icon?: ReactNode; tone?: "good" }) {
-  return (
-    <div className="rounded-md border border-border bg-canvas px-3 py-2">
-      <div className="flex items-center gap-1 text-[11px] text-fg-muted">
-        {icon}
-        {label}
+        </div>
       </div>
-      <div className={cn("mt-0.5 truncate text-[12.5px] font-medium tabular-nums", tone === "good" ? "text-active" : "text-fg/90")} title={value}>
-        {value}
-      </div>
+
+      <ProjectDetail projectId={id} />
+      <ScrollDock container={ref} sections={DETAIL_SECTIONS} />
     </div>
-  );
-}
-
-function Chip({ label, value }: { label: string; value: string }) {
-  return (
-    <span className="inline-flex items-baseline gap-1.5 rounded-md border border-border bg-canvas px-2.5 py-1 text-[12px]">
-      <span className="text-fg-muted">{label}</span>
-      <span className="font-semibold text-fg tabular-nums">{value}</span>
-    </span>
   );
 }
 
 function LoadingSkeleton() {
   return (
-    <div className="animate-pulse">
-      <div className="mb-5 h-[74px] rounded-md bg-surface" />
-      <div className="flex gap-5">
-        <div className="w-[44%] space-y-2">
-          {Array.from({ length: 7 }, (_, i) => (
-            <div key={i} className="h-[58px] rounded-md bg-surface" />
-          ))}
-        </div>
-        <div className="h-[480px] flex-1 rounded-md bg-surface" />
-      </div>
+    <div className="animate-pulse space-y-2">
+      <div className="mb-6 h-[74px] rounded-md bg-surface" />
+      {Array.from({ length: 6 }, (_, i) => (
+        <div key={i} className="h-[112px] rounded-md bg-surface" />
+      ))}
     </div>
   );
 }
