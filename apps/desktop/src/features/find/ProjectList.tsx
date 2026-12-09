@@ -84,8 +84,8 @@ function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
   const unread = p.status === "new";
   const submitted = p.status === "submitted" || p.status === "won" || p.status === "lost";
   // Three looks: new = bright with a dot, seen = faded, submitted = green tint.
-  // Hover, the keyboard cursor or an open tab bring a row back to full strength.
-  const dim = !unread && !cursor && !inTab;
+  // Only hover brings a faded row back to full strength; clicking doesn't highlight it.
+  const dim = !unread;
   const budget = shortBudget(p);
   const age = shortAge(postedAt(p), now);
   const recent = age === "now" || age.endsWith("s");
@@ -103,11 +103,7 @@ function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
       onMouseDown={(e) => e.button === 1 && e.preventDefault()} // no autoscroll on middle-click
       className={cn(
         "group relative cursor-default rounded-md border px-4 py-3 transition-colors duration-(--duration-fast)",
-        cursor
-          ? submitted
-            ? "border-accent/50 bg-active/10"
-            : "border-accent/50 bg-elevated/60"
-          : submitted
+        submitted
             ? "border-active/20 bg-active/[0.06] hover:border-active/35 hover:bg-active/10"
             : fresh
               ? "border-accent/25 bg-accent/6 hover:bg-accent/10"
@@ -137,7 +133,7 @@ function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
             </p>
             {inTab && <span className="shrink-0 text-[11px] text-accent">Open in tab</span>}
             {p.status === "ignored" && <span className="shrink-0 text-[11px] text-fg-muted">Ignored</span>}
-            <SubmitToggle id={p.id} status={p.status} visible={cursor} />
+            <SubmitToggle id={p.id} status={p.status} visible={false} />
             <span
               className={cn("w-9 shrink-0 text-right text-[12px] tabular-nums", recent ? "font-medium text-active" : "text-fg-muted")}
               title={new Date(postedAt(p)).toLocaleString()}
