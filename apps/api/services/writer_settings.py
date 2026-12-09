@@ -61,6 +61,7 @@ Show you understand WHY they're building it, not just the feature list.
 Describe the approach in first person as short, concrete steps ("I'd start by..., then..."), the way I'd explain it on a call. Fold the one real risk into a step instead of announcing it.
 Don't name past projects unless the client asks for past work. Otherwise just say plainly that I have real, hands-on experience with exactly what they need.
 Under 1,300 characters (about 130-190 words), 3-4 short paragraphs, plain text only: no markdown, bullets or emojis. Use contractions and vary sentence length.
+Never mention price, fees, quotes, extra or monthly costs in the proposal - I discuss money later in chat.
 Never write "Please" - always "Pls".
 No buzzwords or AI phrases: no "leverage", "seamless", "robust", "cutting-edge", "delve", "I am the perfect fit", "look no further".
 Close with one sharp question (the most important thing I need to know), then one short line saying I can start right away and am happy to talk in chat (vary the wording), then a final line that says only "Thanks" - no name after it."""
