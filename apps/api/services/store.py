@@ -453,6 +453,49 @@ def _add_matching(summary: dict[str, Any], backend, user_id: str, days: int, tz:
     for h in summary["hourly"]:
         h["matching"] = by_hour[h["hour"]]
     summary["totals"].update(matching=found, matching_today=today_n, submitted_of_matching=submitted)
+    summary["weekdays"] = _weekdays(summary, today, zone)
+
+
+def _weekdays(summary: dict[str, Any], today, zone) -> list[dict[str, Any]]:
+    """Per weekday (Monday first): totals and averages per day over the range's full days.
+
+    Today (still running) and the first day of stored data (only partly recorded) are left out,
+    so a weekday's average isn't dragged down by a half day. Days with almost nothing recorded
+    (under a fifth of a typical day: Helm wasn't running) are skipped as gaps for the same reason.
+    """
+    from statistics import median
+
+    from datetime import date, datetime
+
+    since = summary["totals"].get("data_since")
+    first_day = None
+    if since:
+        at = since if isinstance(since, datetime) else datetime.fromisoformat(str(since))
+        first_day = at.astimezone(zone).date()
+    out = [{"weekday": i, "days": 0, "gaps": 0, "posted": 0, "matching": 0, "submitted": 0} for i in range(7)]
+    full = [
+        d for d in summary["daily"]
+        if not (date.fromisoformat(d["date"]) >= today or (first_day and date.fromisoformat(d["date"]) <= first_day))
+    ]
+    typical = median([d.get("found", 0) for d in full]) if full else 0
+    for d in full:
+        day = date.fromisoformat(d["date"])
+        if d.get("found", 0) < typical * 0.2:
+            out[day.weekday()]["gaps"] += 1
+            continue
+        w = out[day.weekday()]
+        w["days"] += 1
+        w["posted"] += d.get("found", 0)
+        w["matching"] += d.get("matching", 0)
+        w["submitted"] += d.get("submitted", 0)
+    for w in out:
+        n = w["days"] or 1
+        w.update(
+            avg_posted=round(w["posted"] / n, 1),
+            avg_matching=round(w["matching"] / n, 1),
+            avg_submitted=round(w["submitted"] / n, 1),
+        )
+    return out
 
 
 def mark_all_new_as_seen(user_id: str, *, persistent: bool = False) -> int:

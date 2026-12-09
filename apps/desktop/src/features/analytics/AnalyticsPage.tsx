@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { Segmented } from "@/components/ui/Segmented";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/services/api";
-import { type AnalyticsSummary, getAnalyticsSummary } from "@/services/analytics";
+import { type AnalyticsSummary, getAnalyticsSummary, type Weekday } from "@/services/analytics";
 import { type Bar, BarChart } from "./BarChart";
 import { dayKey, dayLabel, hourLabel } from "@/lib/time";
 
@@ -111,6 +111,8 @@ function Summary({ data }: { data: AnalyticsSummary }) {
           <SkillList skills={data.skills} />
         </Card>
       </div>
+
+      <Weekdays data={data} />
     </div>
   );
 }
@@ -283,4 +285,128 @@ function formatMinutes(m: number | null): string {
   const h = Math.floor(m / 60);
   const r = Math.round(m % 60);
   return r ? `${h}h ${r}m` : `${h}h`;
+}
+
+
+// ---- Weekdays ------------------------------------------------------------------
+
+const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+type WeekdaySeries = "matching" | "posted" | "submitted";
+const WEEKDAY_SERIES_KEY = "helm.analytics.weekdays";
+const WEEKDAY_SERIES: { value: WeekdaySeries; label: string; unit: string }[] = [
+  { value: "matching", label: "Your filter", unit: "matching projects" },
+  { value: "posted", label: "All projects", unit: "projects posted" },
+  { value: "submitted", label: "Your bids", unit: "bids" },
+];
+
+function avgOf(w: Weekday, series: WeekdaySeries): number {
+  return series === "matching" ? w.avg_matching : series === "posted" ? w.avg_posted : w.avg_submitted;
+}
+
+/** Which day of the week brings the most projects (or bids): average per day, Monday to Sunday. */
+function Weekdays({ data }: { data: AnalyticsSummary }) {
+  const [series, setSeries] = useState<WeekdaySeries>(() => {
+    const saved = localStorage.getItem(WEEKDAY_SERIES_KEY);
+    return saved === "posted" || saved === "submitted" ? saved : "matching";
+  });
+  const pick = (s: WeekdaySeries) => {
+    localStorage.setItem(WEEKDAY_SERIES_KEY, s);
+    setSeries(s);
+  };
+  const unit = WEEKDAY_SERIES.find((s) => s.value === series)!.unit;
+  const recorded = data.weekdays.filter((w) => w.days > 0);
+  const totalDays = recorded.reduce((n, w) => n + w.days, 0);
+  const gaps = data.weekdays.reduce((n, w) => n + w.gaps, 0);
+  const ranked = [...recorded].sort((a, b) => avgOf(b, series) - avgOf(a, series));
+  const best = ranked[0];
+  const worst = ranked.length > 1 ? ranked[ranked.length - 1] : undefined;
+  const max = Math.max(1, ...recorded.map((w) => avgOf(w, series)));
+
+  const bars: Bar[] = data.weekdays.map((w) => ({
+    key: String(w.weekday),
+    value: Math.round(avgOf(w, series)),
+    label: WEEKDAY_NAMES[w.weekday]!.slice(0, 3),
+    title: WEEKDAY_NAMES[w.weekday]!,
+    detail: w.days
+      ? `${avgOf(w, series).toLocaleString()} ${unit} a day on average · ${w.days} ${w.days === 1 ? "day" : "days"} recorded`
+      : "No full day recorded yet",
+  }));
+
+  return (
+    <Card
+      title="Busiest days of the week"
+      note={`ET · average per day · ${totalDays} full ${totalDays === 1 ? "day" : "days"} recorded`}
+      action={<Segmented label="Which numbers" value={series} onChange={pick} options={WEEKDAY_SERIES} />}
+    >
+      {series === "matching" && !data.filter_set ? (
+        <p className="text-[13px] text-fg-muted">Set a filter on Find projects to see which days bring matching projects.</p>
+      ) : !recorded.length ? (
+        <p className="text-[13px] text-fg-muted">No full day recorded in this range yet. Check back tomorrow.</p>
+      ) : (
+        <div className="grid grid-cols-[3fr_2fr] gap-8">
+          <div>
+            <BarChart ariaLabel={`Average ${unit} by weekday`} height={150} bars={bars} />
+            {best && (
+              <p className="mt-4 text-[12px] text-fg-muted">
+                Busiest: <span className="font-medium text-fg">{WEEKDAY_NAMES[best.weekday]}</span> (
+                {avgOf(best, series).toLocaleString()} a day)
+                {worst && avgOf(worst, series) < avgOf(best, series) && (
+                  <>
+                    {" "}· quietest: <span className="font-medium text-fg">{WEEKDAY_NAMES[worst.weekday]}</span> (
+                    {avgOf(worst, series).toLocaleString()} a day)
+                  </>
+                )}
+              </p>
+            )}
+          </div>
+
+          <ol className="space-y-2.5">
+            {data.weekdays.map((w) => {
+              const rank = ranked.indexOf(w);
+              const avg = avgOf(w, series);
+              return (
+                <li key={w.weekday} className={cn(!w.days && "opacity-45")}>
+                  <div className="mb-1 flex items-baseline justify-between gap-3 text-[12px]">
+                    <span className="flex items-center gap-2">
+                      <span
+                        className={cn(
+                          "flex size-4 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums",
+                          rank === 0 ? "bg-accent text-canvas" : "bg-elevated text-fg-muted",
+                        )}
+                      >
+                        {w.days ? rank + 1 : "–"}
+                      </span>
+                      <span className={rank === 0 ? "font-medium text-fg" : "text-fg"}>{WEEKDAY_NAMES[w.weekday]}</span>
+                    </span>
+                    <span className="text-fg-muted tabular-nums">
+                      {w.days ? (
+                        <>
+                          <span className="font-medium text-fg">{avg.toLocaleString()}</span> / day
+                        </>
+                      ) : (
+                        "not recorded"
+                      )}
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-elevated">
+                    <div
+                      className={cn("h-full rounded-full", rank === 0 ? "bg-accent" : "bg-accent/45")}
+                      style={{ width: `${w.days ? (avg / max) * 100 : 0}%` }}
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      )}
+      {recorded.length > 0 && (totalDays < 14 || gaps > 0) && (
+        <p className="mt-4 border-t border-border pt-3 text-[11.5px] text-fg-muted">
+          {totalDays < 14 && "Each weekday has only a day or two of data so far; the ranking gets more reliable as Helm records more weeks. "}
+          {gaps > 0 &&
+            `${gaps} ${gaps === 1 ? "day was" : "days were"} left out because Helm recorded almost nothing then (it wasn't running).`}
+        </p>
+      )}
+    </Card>
+  );
 }

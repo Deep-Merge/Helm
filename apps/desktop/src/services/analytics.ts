@@ -22,6 +22,21 @@ export interface AnalyticsSummary {
   filter_set: boolean;
   speed: { n: number; median_minutes: number | null; within_30m: number };
   skills: { skill: string; submitted: number; found: number }[];
+  /** Monday first. Averages are per full recorded day of that weekday in the range. */
+  weekdays: Weekday[];
+}
+
+export interface Weekday {
+  weekday: number;
+  days: number;
+  /** Days skipped because Helm recorded almost nothing (it wasn't running). */
+  gaps: number;
+  posted: number;
+  matching: number;
+  submitted: number;
+  avg_posted: number;
+  avg_matching: number;
+  avg_submitted: number;
 }
 
 export function getAnalyticsSummary(days: number): Promise<AnalyticsSummary> {
