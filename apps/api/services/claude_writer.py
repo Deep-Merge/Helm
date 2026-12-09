@@ -76,6 +76,7 @@ Style: simple, premium and confident, like a senior engineer typing a real note 
 4. One sharp question: the single most important thing you need to know, the kind the client wants to answer. It must not repeat any of the separate questions.
 5. One short call to action, in your own words and varied between bids, e.g. "I can start right away. Happy to talk it through in chat." or "I can start today if that suits. Send me a message here."
 6. The sign-off line from the rules.
+Layout: the greeting on its own line, each part above as its own short paragraph separated by a blank line, and the sign-off on its own last line. Never one solid block of text.
 Money: the proposal never mentions price, rates, fees, quotes, extra or monthly costs, payment terms or milestones - the bid amount already shows the price, and the freelancer settles money later in chat. Even if the post asks about pricing or ongoing fees, don't raise them; at most say you're happy to go through the details in chat.
 Plain words, contractions, varied sentence length. Never use stock lines such as "My plan:", "The real goal is", "The risk people miss", "hidden risk", "Here's how I'd approach it", "I'd love to". Nothing that reads as AI-generated.
 
@@ -365,7 +366,7 @@ async def write_bid(project: dict[str, Any], direction: str | None = None) -> tu
     keyword = client_keyword(project.get("description") or "")
     amount = _fit_budget(amount, project)
     return {
-        "proposal": _cap_length(_ensure_keyword((data.get("proposal") or "").strip(), keyword)),
+        "proposal": _cap_length(_ensure_layout(_ensure_keyword((data.get("proposal") or "").strip(), keyword))),
         "client_keyword": keyword[0] if keyword else None,
         "questions": questions[:QUESTION_COUNT],
         "bid_amount": amount,
@@ -376,6 +377,40 @@ async def write_bid(project: dict[str, Any], direction: str | None = None) -> tu
         "risk_notes": (data.get("risk_notes") or "").strip() or None,
         "portfolio_used": data.get("portfolio_used") or None,
     }, response.model
+
+
+_GREETING = re.compile(r"^((?:Hi|Hello|Hey|Hola|Oi|Olá|Bonjour|Hallo|Ciao)\b[^,.!?\n]{0,20}[,!])\s+", re.I)
+_SIGNOFF = re.compile(r"\s+((?:Thanks|Thank you|Gracias|Obrigad[oa]|Merci|Danke|Grazie)[.!]?)$", re.I)
+
+
+def _ensure_layout(text: str) -> str:
+    """Safety net for a proposal that came back as one solid block: greeting and sign-off
+    on their own lines, the closing question and call to action as their own paragraphs,
+    and the rest grouped into short paragraphs."""
+    if "\n" in text:
+        return text
+    head = tail = ""
+    if m := _GREETING.match(text):
+        head, text = m.group(1), text[m.end():]
+        text = text[:1].upper() + text[1:]
+    if m := _SIGNOFF.search(text):
+        tail, text = m.group(1), text[: m.start()]
+    sentences = [s for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s]
+    q = max((i for i, s in enumerate(sentences) if s.endswith("?")), default=None)
+    if q is not None and q >= len(sentences) - 3:
+        body, close = sentences[:q], [sentences[q], " ".join(sentences[q + 1:])]
+    else:
+        body, close = sentences, []
+    paras, cur = [], ""
+    for s in body:
+        if cur and len(cur) + len(s) > 380:
+            paras.append(cur)
+            cur = s
+        else:
+            cur = f"{cur} {s}".strip()
+    paras += [cur] + close
+    parts = [head, *paras, tail]
+    return "\n\n".join(p for p in parts if p.strip())
 
 
 def _cap_length(text: str, limit: int = MAX_PROPOSAL_CHARS) -> str:
