@@ -29,7 +29,7 @@ _PRICES = {
     "claude-haiku-5-5": (0.10, 0.50),
 }
 
-QUESTION_COUNT = 3
+QUESTION_COUNT = 2  # plus the one sharp question that ends the proposal itself
 # Hard ceiling for the proposal text; the prompt aims well below it.
 MAX_PROPOSAL_CHARS = 1300
 # Models that support server-side refusal fallbacks ("default" routes by refusal category).
@@ -69,7 +69,14 @@ The client's own application instructions come first, above everything else incl
 Language: write the proposal and the questions in the language the client wrote the post in. A post in Spanish gets a Spanish proposal, Portuguese gets Portuguese, and so on; follow the client's language even when the freelancer's rules are written in English (keep their tone, structure and length, translated naturally, not word for word). If the post mixes languages, use the main one. The internal fields (fit_summary, fit_strengths, risk_notes) are always in English.
 
 Length: the whole proposal must be under {max_chars} characters, counting spaces and line breaks. Aim for 800-1,150 so it is never cut. Short and sharp beats complete.
-Style: simple, premium and confident, like a senior engineer typing a real note, not a template. Clean structure in 3-4 short paragraphs: a sharp opening about their goal, how you'd do it, one line on your relevant experience, a brief close. Plain words, no filler, nothing that reads as AI-generated.
+Style: simple, premium and confident, like a senior engineer typing a real note to one person, not a template. Structure, each part short:
+1. Opening (1-2 sentences): what they actually want, in plain words.
+2. Approach (2-3 sentences, first person): how you'd do it as concrete steps ("I'd start by..., then..."). Fold the one real risk into a step ("I'd request the API access on day one, since approval can take a few days"); never give the risk its own paragraph or announce it.
+3. Experience (1 sentence): real, hands-on experience with exactly what this job needs.
+4. One sharp question: the single most important thing you need to know, the kind the client wants to answer. It must not repeat any of the separate questions.
+5. One short call to action, in your own words and varied between bids, e.g. "I can start right away. Happy to talk it through in chat." or "I can start today if that suits. Send me a message here."
+6. The sign-off line from the rules.
+Plain words, contractions, varied sentence length. Never use stock lines such as "My plan:", "The real goal is", "The risk people miss", "hidden risk", "Here's how I'd approach it", "I'd love to". Nothing that reads as AI-generated.
 
 Apart from that, the freelancer's own rules below are the authority on tone, length, structure and wording. Follow them exactly, and where they conflict with anything else here except the client's application instructions, the freelancer's rules win.
 
@@ -371,16 +378,19 @@ async def write_bid(project: dict[str, Any], direction: str | None = None) -> tu
 
 
 def _cap_length(text: str, limit: int = MAX_PROPOSAL_CHARS) -> str:
-    """Enforce the character limit if the model still runs over: drop whole sentences
-    from the end of the body and keep a short sign-off line such as "Thanks"."""
+    """Enforce the character limit if the model still runs over. The close (closing
+    question, call to action, "Thanks" - the last short paragraphs) is kept whole;
+    whole sentences are dropped from the end of the body before it."""
     if len(text) <= limit:
         return text
-    body, sep, tail = text.rstrip().rpartition("\n")
-    if not sep or len(tail.strip()) > 40:
-        body, tail = text.rstrip(), ""
-    tail_part = f"\n\n{tail.strip()}" if tail.strip() else ""
+    paras = [p.strip() for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
+    close: list[str] = []
+    while len(paras) > 1 and len(close) < 3 and len(paras[-1]) <= 220:
+        close.insert(0, paras.pop())
+    body = "\n\n".join(paras)
+    tail_part = "".join(f"\n\n{p}" for p in close)
     budget = limit - len(tail_part)
-    pieces = re.split(r"(?<=[.!?])(\s+)", body.rstrip())
+    pieces = re.split(r"(?<=[.!?])(\s+)", body)
     while pieces and len("".join(pieces).rstrip()) > budget:
         pieces.pop()
     kept = "".join(pieces).rstrip() or body[:budget].rsplit(" ", 1)[0].rstrip()
