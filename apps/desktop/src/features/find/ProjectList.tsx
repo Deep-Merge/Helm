@@ -9,6 +9,7 @@ import { useFind } from "@/stores/find";
 import { useTabs } from "@/stores/tabs";
 import type { Project } from "@/types/project";
 import { fullStamp } from "@/lib/time";
+import { ScrollDock } from "./ScrollDock";
 
 const MAX_TAGS = 6;
 
@@ -18,6 +19,7 @@ export function ProjectList() {
   const openTabs = useTabs((s) => s.tabs);
   const now = useNow(5_000);
   const listRef = useRef<HTMLUListElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   // Keep the keyboard cursor visible.
   useEffect(() => {
@@ -48,7 +50,8 @@ export function ProjectList() {
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+      <ScrollDock container={scrollRef} />
       <ul ref={listRef} role="listbox" aria-label="Projects" className="mx-auto flex max-w-[1100px] flex-col gap-1 px-6 pb-6">
         {projects.map((p) => (
           <ProjectRow

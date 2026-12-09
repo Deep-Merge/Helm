@@ -18,7 +18,7 @@ import { Facts } from "./Facts";
 import { ProposalPanel } from "./ProposalPanel";
 import { fullStamp } from "@/lib/time";
 
-/** One project's tab: facts, description and proposal. Loads as soon as the tab opens. */
+/** One project's tab: facts and description, then proposal and questions, then the clarification board. */
 export function ProjectDetail({ projectId }: { projectId: string }) {
   const listed = useFind((s) => s.projects.find((p) => p.id === projectId));
   const tabStatus = useTabs((s) => s.tabs.find((t) => t.id === projectId)?.status);
@@ -84,9 +84,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
         {project.description || <span className="text-fg-muted">No description.</span>}
       </div>
 
-      <ClarificationBoard projectId={project.id} title={project.title} />
-
-      <div className="mt-8">
+      <div className="mt-8 scroll-mt-5" data-section="proposal">
         {data ? (
           <ProposalPanel key={project.id} project={project} bids={data.bids} />
         ) : (
@@ -94,6 +92,10 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
             <Loader2 className="size-4 animate-spin" />
           </div>
         )}
+      </div>
+
+      <div data-section="board">
+        <ClarificationBoard projectId={project.id} title={project.title} />
       </div>
     </div>
   );

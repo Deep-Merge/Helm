@@ -44,7 +44,7 @@ function fromResult(r: GeneratedBid): Draft {
   };
 }
 
-/** Fired by the P / Q shortcuts; the matching tab's panel copies its proposal or questions. */
+/** Fired by the B (or P) / Q shortcuts; the matching tab's panel copies its proposal or questions. */
 export const PROPOSAL_COPY_EVENT = "helm:copy-proposal";
 
 type CopyWhat = "proposal" | "questions";
@@ -70,7 +70,7 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
   const [flash, setFlash] = useState<CopyWhat | null>(null);
   const [copyNote, setCopyNote] = useState<string | null>(null);
 
-  // P / Q: copy what's in the panel now, including unsaved edits.
+  // B / Q: copy what's in the panel now, including unsaved edits.
   useEffect(() => {
     const onCopy = (e: Event) => {
       const { id, what } = (e as CustomEvent<{ id: string; what: CopyWhat }>).detail;
@@ -170,7 +170,7 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
               />
             </label>
             <span className="text-[12px] text-fg-muted tabular-nums">{draft.text.length.toLocaleString()} characters</span>
-            <CopyButton text={draft.text} label="Copy proposal" shortcut="P" flash={flash === "proposal"} variant="primary" className="ml-auto" />
+            <CopyButton text={draft.text} label="Copy proposal" shortcut="B" flash={flash === "proposal"} variant="primary" className="ml-auto" />
           </div>
 
           {draft.questions.length > 0 && (

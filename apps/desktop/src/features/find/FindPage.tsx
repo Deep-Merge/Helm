@@ -1,5 +1,5 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { CheckCircle2, List, Loader2, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { CheckCircle2, List, Loader2, MessagesSquare, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Segmented } from "@/components/ui/Segmented";
@@ -16,6 +16,7 @@ import { LiveIndicator } from "./LiveIndicator";
 import { COPY_EVENT, ProjectDetail } from "./ProjectDetail";
 import { PROPOSAL_COPY_EVENT } from "./ProposalPanel";
 import { ProjectList } from "./ProjectList";
+import { type DockSection, ScrollDock } from "./ScrollDock";
 
 const PIPELINES: { value: Pipeline; label: string }[] = [
   { value: "new", label: "New" },
@@ -40,11 +41,25 @@ export function FindPage() {
         </div>
         {/* Project tabs stay mounted, so background tabs load while you keep browsing. */}
         {tabs.map((t) => (
-          <div key={t.id} className={cn("h-full overflow-y-auto", active !== t.id && "hidden")}>
-            <ProjectDetail projectId={t.id} />
-          </div>
+          <DetailPane key={t.id} id={t.id} hidden={active !== t.id} />
         ))}
       </div>
+    </div>
+  );
+}
+
+const DETAIL_SECTIONS: DockSection[] = [
+  { key: "proposal", label: "Proposal & questions", icon: Sparkles },
+  { key: "board", label: "Clarification board", icon: MessagesSquare },
+];
+
+/** One project tab's scrolling page, with the floating jump buttons. */
+function DetailPane({ id, hidden }: { id: string; hidden: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={ref} className={cn("h-full overflow-y-auto", hidden && "hidden")}>
+      <ProjectDetail projectId={id} />
+      {!hidden && <ScrollDock container={ref} sections={DETAIL_SECTIONS} />}
     </div>
   );
 }
@@ -260,7 +275,7 @@ function ListView() {
  * List: ↑/↓ or J/K move, Enter opens (Ctrl+Enter in the background).
  * Anywhere: O opens on Freelancer, C copies the details, D copies the link,
  * S marks submitted, X ignores, / searches.
- * Project tab: P copies the proposal, Q copies the strategic questions.
+ * Project tab: B (or P) copies the proposal, Q copies the strategic questions.
  * Ctrl+W closes the tab, Ctrl+Tab / Ctrl+Shift+Tab switch tabs, Esc returns to the list.
  */
 function useKeyboard() {
@@ -308,9 +323,9 @@ function useKeyboard() {
         const what = key === "c" ? "details" : "link";
         if (tab) window.dispatchEvent(new CustomEvent(COPY_EVENT, { detail: { id: tab.id, what } }));
         else if (cursor) void writeText(what === "link" ? cursor.url : projectDetailsText(cursor, null));
-      } else if ((key === "p" || key === "q") && tab) {
+      } else if ((key === "b" || key === "p" || key === "q") && tab) {
         window.dispatchEvent(
-          new CustomEvent(PROPOSAL_COPY_EVENT, { detail: { id: tab.id, what: key === "p" ? "proposal" : "questions" } }),
+          new CustomEvent(PROPOSAL_COPY_EVENT, { detail: { id: tab.id, what: key === "q" ? "questions" : "proposal" } }),
         );
       } else if (key === "s" && target) {
         // S toggles: marks submitted, or takes the mark off again.
