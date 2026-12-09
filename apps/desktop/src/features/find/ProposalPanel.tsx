@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { errorMessage } from "@/services/api";
 import { type GeneratedBid, updateBid } from "@/services/projects";
 import { useProposals } from "@/stores/proposals";
+import { formatQuestions, useQuestionFormat } from "@/stores/questionFormat";
 import type { Bid, Project } from "@/types/project";
 
 interface Draft {
@@ -67,6 +68,7 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
   const stop = useProposals((s) => s.stop);
   const navigate = useNavigate();
   const busy = job?.status === "writing";
+  const questionFormat = useQuestionFormat((s) => s.format);
   const [flash, setFlash] = useState<CopyWhat | null>(null);
   const [copyNote, setCopyNote] = useState<string | null>(null);
 
@@ -75,7 +77,7 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
     const onCopy = (e: Event) => {
       const { id, what } = (e as CustomEvent<{ id: string; what: CopyWhat }>).detail;
       if (id !== project.id) return;
-      const text = what === "proposal" ? draft?.text : draft?.questions.join("\n");
+      const text = what === "proposal" ? draft?.text : draft && formatQuestions(draft.questions, questionFormat);
       if (!text) {
         setCopyNote(what === "proposal" ? "No proposal to copy yet." : "No questions to copy yet.");
         setTimeout(() => setCopyNote(null), 2000);
@@ -88,7 +90,7 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
     };
     window.addEventListener(PROPOSAL_COPY_EVENT, onCopy);
     return () => window.removeEventListener(PROPOSAL_COPY_EVENT, onCopy);
-  }, [project.id, draft]);
+  }, [project.id, draft, questionFormat]);
 
   // A proposal written in the background (Ctrl+click) or by the button replaces the shown one.
   useEffect(() => {
@@ -177,7 +179,7 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
             <div className="rounded-md border border-border bg-canvas">
               <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
                 <p className="text-[12px] font-semibold tracking-wide text-fg-muted uppercase">Strategic questions</p>
-                <CopyButton text={draft.questions.join("\n")} label="Copy questions" shortcut="Q" flash={flash === "questions"} size="sm" variant="ghost" />
+                <CopyButton text={formatQuestions(draft.questions, questionFormat)} label="Copy questions" shortcut="Q" flash={flash === "questions"} size="sm" variant="ghost" />
               </div>
               <ol className="divide-y divide-border">
                 {draft.questions.map((q, i) => (

@@ -7,6 +7,7 @@ import { Segmented } from "@/components/ui/Segmented";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { Textarea } from "@/components/ui/Textarea";
 import { cn } from "@/lib/utils";
+import { formatQuestions, QUESTION_FORMATS, useQuestionFormat } from "@/stores/questionFormat";
 import { errorMessage } from "@/services/api";
 import { openExternal } from "@/services/windows";
 import {
@@ -209,7 +210,33 @@ function ClaudePanel({ s, setS, update }: { s: Settings; setS: (s: Settings) => 
         </div>
         <Segmented label="Writing depth" value={s.effort} options={DEPTHS} onChange={(effort) => void update({ effort })} />
       </div>
+
+      <QuestionFormatRow />
     </Panel>
+  );
+}
+
+const SAMPLE_QUESTIONS = ["Which POS system are you on?", "Should stock sync both ways?", "How many locations?"];
+
+/** How the strategic questions are prefixed when copied (Q or "Copy questions"). */
+function QuestionFormatRow() {
+  const { format, setFormat } = useQuestionFormat();
+  return (
+    <div className="flex items-start justify-between gap-6 border-t border-border px-5 py-4">
+      <div className="min-w-0">
+        <div className="text-[13px] font-medium">Question format when copied</div>
+        <div className="mt-0.5 text-[13px] text-fg-muted">The prefix added to each strategic question when you press Q or Copy questions.</div>
+        <pre className="mt-2.5 rounded-sm border border-border bg-canvas px-3 py-2 font-sans text-[12px] leading-relaxed whitespace-pre-wrap text-fg/80">
+          {formatQuestions(SAMPLE_QUESTIONS, format)}
+        </pre>
+      </div>
+      <Segmented
+        label="Question format"
+        value={format}
+        options={QUESTION_FORMATS.map(({ value, label }) => ({ value, label }))}
+        onChange={setFormat}
+      />
+    </div>
   );
 }
 
