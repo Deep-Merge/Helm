@@ -261,6 +261,76 @@ async def list_project_skills(auth: AuthContext = Depends(get_auth)):
     return {"skills": store.list_project_skills(auth.user_id, persistent=auth.persistent)}
 
 
+@router.get("/submitted")
+async def list_submitted(
+    days: int | None = Query(None, ge=1, le=365),
+    q: str | None = None,
+    auth: AuthContext = Depends(get_auth),
+):
+    """Projects you bid on, newest submission first, each with the latest proposal Helm saved for it."""
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo
+
+    items, _ = store.list_projects(
+        auth.user_id, None, None, 100000, 0, {"pipeline": "submitted"}, persistent=auth.persistent
+    )
+    latest: dict[str, dict] = {}
+    for bid in store.list_all_bids(auth.user_id, persistent=auth.persistent):
+        pid = bid.get("project_id")
+        if pid and (pid not in latest or (bid.get("version") or 0) > (latest[pid].get("version") or 0)):
+            latest[pid] = bid
+
+    def when(p: dict) -> datetime:
+        raw = p.get("submitted_at") or p.get("first_seen_at")
+        if isinstance(raw, datetime):
+            return raw if raw.tzinfo else raw.replace(tzinfo=timezone.utc)
+        try:
+            dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            return datetime.min.replace(tzinfo=timezone.utc)
+
+    items.sort(key=when, reverse=True)
+    et = ZoneInfo("America/New_York")
+    today = datetime.now(et).replace(hour=0, minute=0, second=0, microsecond=0)
+    week = today - timedelta(days=6)
+    stats = {
+        "total": len(items),
+        "today": sum(1 for p in items if when(p) >= today),
+        "week": sum(1 for p in items if when(p) >= week),
+        "with_proposal": sum(1 for p in items if p["id"] in latest),
+    }
+
+    if days:
+        start = today - timedelta(days=days - 1)
+        items = [p for p in items if when(p) >= start]
+    if q and q.strip():
+        needle = q.strip().lower()
+        items = [
+            p for p in items
+            if needle in (p.get("title") or "").lower()
+            or needle in (p.get("description") or "").lower()
+            or needle in (latest.get(p["id"], {}).get("proposal_text") or "").lower()
+        ]
+
+    results = []
+    for p in items[:500]:
+        bid = latest.get(p["id"])
+        results.append({
+            "project": p,
+            "bid": {
+                "id": bid["id"],
+                "proposal_text": bid.get("proposal_text") or "",
+                "bid_amount": bid.get("bid_amount"),
+                "delivery_days": bid.get("delivery_days"),
+                "questions": bid.get("questions") or [],
+                "model_used": bid.get("model_used"),
+                "created_at": bid.get("created_at"),
+            } if bid else None,
+        })
+    return {"items": results, "matching": len(items), "stats": stats}
+
+
 @router.get("/{project_id}")
 async def get_project(project_id: str, auth: AuthContext = Depends(get_auth)):
     project = store.get_project(auth.user_id, project_id, persistent=auth.persistent)
