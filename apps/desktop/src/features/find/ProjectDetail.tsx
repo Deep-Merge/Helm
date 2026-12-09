@@ -1,48 +1,56 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { Ban, Check, ExternalLink, Link2, Loader2, MousePointerClick, RotateCcw, Star } from "lucide-react";
+import { Ban, Check, ExternalLink, Link2, Loader2, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Flag } from "@/components/shared/Flag";
 import { Button } from "@/components/ui/Button";
 import { useNow } from "@/hooks/useNow";
 import { longAge, postedAt } from "@/lib/format";
 import { errorMessage } from "@/services/api";
-import { getProject } from "@/services/projects";
+import { getProject, getProjectLive } from "@/services/projects";
 import { openExternal } from "@/services/windows";
 import { useFind } from "@/stores/find";
-import type { Bid, Project } from "@/types/project";
+import { useTabs } from "@/stores/tabs";
+import type { Bid, Project, ProjectDetails } from "@/types/project";
+import { Facts } from "./Facts";
 import { ProposalPanel } from "./ProposalPanel";
 
-export function ProjectDetail() {
-  const selectedId = useFind((s) => s.selectedId);
-  const listed = useFind((s) => s.projects.find((p) => p.id === s.selectedId));
+/** One project's tab: facts, description and proposal. Loads as soon as the tab opens. */
+export function ProjectDetail({ projectId }: { projectId: string }) {
+  const listed = useFind((s) => s.projects.find((p) => p.id === projectId));
+  const tabStatus = useTabs((s) => s.tabs.find((t) => t.id === projectId)?.status);
   const [data, setData] = useState<{ project: Project; bids: Bid[] } | null>(null);
+  const [fresh, setFresh] = useState<{ details: ProjectDetails | null; bids?: Pick<Project, "bid_count" | "bid_avg">; error?: string; loading: boolean }>({
+    details: null,
+    loading: true,
+  });
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setData(null);
-    setError(null);
-    if (!selectedId) return;
     let live = true;
     // Loading it also marks a new project as seen on the server.
-    getProject(selectedId)
+    getProject(projectId)
       .then((d) => live && setData(d))
       .catch((e) => live && setError(errorMessage(e)));
+    // Current bids, client ratings and upgrades straight from Freelancer.
+    getProjectLive(projectId)
+      .then((r) => {
+        if (!live) return;
+        setFresh({
+          details: r.details,
+          bids: { bid_count: r.project.bid_count, bid_avg: r.project.bid_avg },
+          error: r.details_error,
+          loading: false,
+        });
+      })
+      .catch((e) => live && setFresh({ details: null, error: errorMessage(e), loading: false }));
     return () => {
       live = false;
     };
-  }, [selectedId]);
-
-  if (!selectedId) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center text-center">
-        <MousePointerClick className="mb-3 size-5 text-fg-muted" strokeWidth={1.75} />
-        <p className="text-[13px] font-medium">Select a project</p>
-        <p className="mt-1 text-[12px] text-fg-muted">Use ↑ ↓ to move through the list, O to open it on Freelancer.</p>
-      </div>
-    );
-  }
+  }, [projectId]);
 
   // Show what the list already knows straight away; the full record fills in.
-  const project = data?.project ? { ...data.project, status: listed?.status ?? data.project.status } : listed;
+  const base = data?.project ?? listed;
+  const project = base ? { ...base, ...fresh.bids, status: tabStatus ?? listed?.status ?? base.status } : undefined;
   if (!project) {
     return (
       <div className="flex h-full items-center justify-center text-[13px] text-fg-muted">
@@ -52,9 +60,11 @@ export function ProjectDetail() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[860px] px-8 pt-2 pb-16">
+    <div className="mx-auto w-full max-w-[860px] px-8 pt-6 pb-16">
       <Header project={project} />
       {error && <p className="mt-4 text-[12px] text-danger select-text">{error}</p>}
+
+      <Facts project={project} details={fresh.details} loading={fresh.loading} error={fresh.error} />
 
       {project.skills.length > 0 && (
         <div className="mt-5 flex flex-wrap gap-1.5">
@@ -94,33 +104,13 @@ function Header({ project: p }: { project: Project }) {
     setStatus(p.id, status).catch((e) => setError(errorMessage(e)));
   };
 
-  const sign = p.bid_currency_sign || "$";
-  const meta = [
-    p.budget_text,
-    `posted ${longAge(postedAt(p), now)}`,
-    p.bid_count != null ? `${p.bid_count} bids${p.bid_avg ? ` · avg ${sign}${Math.round(p.bid_avg).toLocaleString("en-US")}` : ""}` : null,
-  ].filter(Boolean);
-
   return (
     <header>
       <h1 className="text-xl leading-snug font-semibold tracking-tight select-text">{p.title}</h1>
-      <p className="mt-1.5 text-[13px] text-fg-muted tabular-nums">{meta.join(" · ")}</p>
-      {(p.client_country || p.client_rating != null) && (
-        <p className="mt-1 flex items-center gap-1.5 text-[13px] text-fg-muted">
-          {p.client_country && (
-            <span>
-              {[p.client_location, p.client_country].filter(Boolean).join(", ")}
-            </span>
-          )}
-          {p.client_rating != null && p.client_rating > 0 && (
-            <span className="flex items-center gap-1">
-              · <Star className="size-3 fill-warning text-warning" /> {p.client_rating.toFixed(1)}
-              {p.client_review_count ? ` (${p.client_review_count} reviews)` : ""}
-            </span>
-          )}
-          {!p.client_review_count && <span>· New client</span>}
-        </p>
-      )}
+      <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-fg-muted tabular-nums">
+        <Flag code={p.client_country_flag} />
+        {[p.client_country, `posted ${longAge(postedAt(p), now)}`].filter(Boolean).join(" · ")}
+      </p>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button variant="primary" onClick={() => void openExternal(p.url)} title="Open on Freelancer (O)">

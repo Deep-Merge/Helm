@@ -1,18 +1,24 @@
-import { Inbox, Loader2 } from "lucide-react";
+import { Inbox, Loader2, Star } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { Flag } from "@/components/shared/Flag";
 import { Button } from "@/components/ui/Button";
 import { useNow } from "@/hooks/useNow";
 import { postedAt, shortAge, shortBudget } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useFind } from "@/stores/find";
+import { useTabs } from "@/stores/tabs";
 import type { Project } from "@/types/project";
 
+const MAX_TAGS = 6;
+
+/** Full-width project list. Click opens a tab; Ctrl+click or middle-click opens it in the background. */
 export function ProjectList() {
-  const { projects, loading, loadingMore, page, totalPages, selectedId, fresh, pipeline, select, loadMore } = useFind();
+  const { projects, loading, loadingMore, page, totalPages, selectedId, fresh, pipeline, open, loadMore } = useFind();
+  const openTabs = useTabs((s) => s.tabs);
   const now = useNow(5_000);
   const listRef = useRef<HTMLUListElement>(null);
 
-  // Keep the selected row visible when moving with the keyboard.
+  // Keep the keyboard cursor visible.
   useEffect(() => {
     if (!selectedId) return;
     listRef.current?.querySelector<HTMLElement>(`[data-id="${selectedId}"]`)?.scrollIntoView({ block: "nearest" });
@@ -42,20 +48,21 @@ export function ProjectList() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <ul ref={listRef} role="listbox" aria-label="Projects" className="flex flex-col px-2 pb-3">
+      <ul ref={listRef} role="listbox" aria-label="Projects" className="mx-auto flex max-w-[1100px] flex-col gap-1 px-6 pb-6">
         {projects.map((p) => (
           <ProjectRow
             key={p.id}
             project={p}
             now={now}
-            selected={p.id === selectedId}
+            cursor={p.id === selectedId}
             fresh={fresh.has(p.id)}
-            onSelect={() => select(p.id)}
+            inTab={openTabs.some((t) => t.id === p.id)}
+            onOpen={(background) => open(p.id, background)}
           />
         ))}
       </ul>
       {page < totalPages && (
-        <div className="flex justify-center pb-4">
+        <div className="flex justify-center pb-6">
           <Button size="sm" variant="ghost" onClick={() => void loadMore()} disabled={loadingMore}>
             {loadingMore && <Loader2 className="animate-spin" />}
             Load more
@@ -66,61 +73,101 @@ export function ProjectList() {
   );
 }
 
-function ProjectRow({ project: p, now, selected, fresh, onSelect }: {
+function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
   project: Project;
   now: number;
-  selected: boolean;
+  cursor: boolean;
   fresh: boolean;
-  onSelect: () => void;
+  inTab: boolean;
+  onOpen: (background: boolean) => void;
 }) {
   const unread = p.status === "new";
   const budget = shortBudget(p);
   const age = shortAge(postedAt(p), now);
+  const recent = age === "now" || age.endsWith("s");
+  const snippet = p.description.replace(/\s+/g, " ").trim();
+  const extraTags = p.skills.length - MAX_TAGS;
+
   return (
     <li
       data-id={p.id}
       role="option"
-      aria-selected={selected}
-      onClick={onSelect}
+      aria-selected={cursor}
+      title="Click to open · Ctrl+click to open in the background"
+      onClick={(e) => onOpen(e.ctrlKey || e.metaKey)}
+      onAuxClick={(e) => e.button === 1 && onOpen(true)}
+      onMouseDown={(e) => e.button === 1 && e.preventDefault()} // no autoscroll on middle-click
       className={cn(
-        "group relative cursor-default rounded-sm px-3 py-2.5 transition-colors duration-(--duration-fast)",
-        selected ? "bg-elevated" : fresh ? "bg-accent/8 hover:bg-accent/12" : "hover:bg-elevated/50",
+        "relative cursor-default rounded-md border px-4 py-3 transition-colors duration-(--duration-fast)",
+        cursor
+          ? "border-accent/50 bg-elevated/60"
+          : fresh
+            ? "border-accent/25 bg-accent/6 hover:bg-accent/10"
+            : "border-transparent hover:border-border hover:bg-surface",
       )}
     >
-      {fresh && !selected && <span aria-hidden className="absolute top-2.5 bottom-2.5 left-0 w-0.5 rounded-full bg-accent" />}
-      <div className="flex items-start gap-2">
+      <div className="flex items-start gap-3">
         <span
           aria-label={unread ? "Not opened yet" : undefined}
           className={cn("mt-[7px] size-1.5 shrink-0 rounded-full", unread ? "bg-accent" : "bg-transparent")}
         />
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-3">
-            <p className={cn("line-clamp-2 flex-1 text-[13px] leading-snug", unread ? "font-medium text-fg" : "text-fg/85")}>
+          {/* Title and age */}
+          <div className="flex items-baseline gap-4">
+            <p className={cn("flex-1 truncate text-[14px]", unread ? "font-semibold text-fg" : "font-medium text-fg/80")}>
               {p.title}
             </p>
+            {inTab && <span className="shrink-0 text-[11px] text-accent">Open in tab</span>}
+            {p.status === "submitted" && <span className="shrink-0 text-[11px] text-active">Submitted</span>}
+            {p.status === "ignored" && <span className="shrink-0 text-[11px] text-fg-muted">Ignored</span>}
             <span
-              className={cn(
-                "shrink-0 text-[11px] tabular-nums",
-                age === "now" || age.endsWith("s") ? "text-active" : "text-fg-muted",
-              )}
+              className={cn("w-9 shrink-0 text-right text-[12px] tabular-nums", recent ? "font-medium text-active" : "text-fg-muted")}
               title={new Date(postedAt(p)).toLocaleString()}
             >
               {age}
             </span>
           </div>
-          <div className="mt-1 flex items-center gap-2 text-[12px] text-fg-muted">
-            {budget && <span className="text-fg/80 tabular-nums">{budget}</span>}
+
+          {/* Basic stats */}
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-fg-muted">
+            {budget && <span className="font-medium text-fg/85 tabular-nums">{budget}</span>}
             {p.client_country && (
-              <span className="truncate">
+              <span className="flex items-center gap-1.5">
+                <Flag code={p.client_country_flag} />
                 {p.client_country}
               </span>
             )}
-            {p.bid_count != null && <span className="ml-auto shrink-0 tabular-nums">{p.bid_count} bids</span>}
-            {p.status === "submitted" && <span className="shrink-0 text-active">Submitted</span>}
-            {p.status === "ignored" && <span className="shrink-0">Ignored</span>}
+            <ClientRating rating={p.client_rating} reviews={p.client_review_count} />
+            {p.bid_count != null && <span className="tabular-nums">{p.bid_count} {p.bid_count === 1 ? "bid" : "bids"}</span>}
           </div>
+
+          {/* Description */}
+          {snippet && <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-fg-muted">{snippet}</p>}
+
+          {/* Skill tags */}
+          {p.skills.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1">
+              {p.skills.slice(0, MAX_TAGS).map((s) => (
+                <span key={s} className="rounded-[5px] bg-elevated px-1.5 py-px text-[11px] text-fg-muted">
+                  {s}
+                </span>
+              ))}
+              {extraTags > 0 && <span className="px-1 py-px text-[11px] text-fg-muted/70">+{extraTags}</span>}
+            </div>
+          )}
         </div>
       </div>
     </li>
+  );
+}
+
+function ClientRating({ rating, reviews }: { rating?: number | null; reviews?: number | null }) {
+  if (!rating || rating <= 0) return <span className="text-fg-muted/70">New client</span>;
+  return (
+    <span className="flex items-center gap-1 tabular-nums" title={reviews ? `${reviews} reviews` : undefined}>
+      <Star className="size-3 fill-warning text-warning" />
+      <span className="text-fg/85">{rating.toFixed(1)}</span>
+      {reviews ? <span>({reviews})</span> : null}
+    </span>
   );
 }

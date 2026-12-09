@@ -1,17 +1,18 @@
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { List, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { cn } from "@/lib/utils";
 import { openExternal } from "@/services/windows";
 import { useFind } from "@/stores/find";
+import { useTabs } from "@/stores/tabs";
 import type { Pipeline, SortOrder } from "@/types/project";
 import { activeFilterCount, FilterPanel } from "./FilterPanel";
 import { LiveIndicator } from "./LiveIndicator";
 import { ProjectDetail } from "./ProjectDetail";
 import { ProjectList } from "./ProjectList";
 
-const TABS: { value: Pipeline; label: string }[] = [
+const PIPELINES: { value: Pipeline; label: string }[] = [
   { value: "new", label: "New" },
   { value: "seen", label: "Seen" },
   { value: "submitted", label: "Submitted" },
@@ -19,14 +20,102 @@ const TABS: { value: Pipeline; label: string }[] = [
 ];
 
 export function FindPage() {
-  const { filters, pipeline, counts, setPipeline, applyFilters, init } = useFind();
+  const init = useFind((s) => s.init);
+  const { tabs, active } = useTabs();
+
+  useEffect(() => init(), [init]);
+  useKeyboard();
+
+  return (
+    <div className="flex h-full flex-col">
+      <TabStrip />
+      <div className="relative min-h-0 flex-1">
+        <div className={cn("h-full", active !== null && "hidden")}>
+          <ListView />
+        </div>
+        {/* Project tabs stay mounted, so background tabs load while you keep browsing. */}
+        {tabs.map((t) => (
+          <div key={t.id} className={cn("h-full overflow-y-auto", active !== t.id && "hidden")}>
+            <ProjectDetail projectId={t.id} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Browser-style tabs: the project list first, then one tab per opened project. */
+function TabStrip() {
+  const { tabs, active, activate, close } = useTabs();
+  const newCount = useFind((s) => s.counts.new);
+
+  return (
+    <div role="tablist" aria-label="Open projects" className="flex h-10 shrink-0 items-end gap-1 overflow-x-auto border-b border-border px-4">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={active === null}
+        onClick={() => activate(null)}
+        className={tabClass(active === null)}
+      >
+        <List className="size-3.5 shrink-0" />
+        Projects
+        {newCount > 0 && (
+          <span className="rounded-full bg-accent px-1.5 text-[10px] leading-4 font-medium text-canvas tabular-nums">
+            {newCount > 999 ? "999+" : newCount}
+          </span>
+        )}
+      </button>
+      {tabs.map((t) => (
+        <div
+          key={t.id}
+          role="tab"
+          aria-selected={active === t.id}
+          title={t.title}
+          onClick={() => activate(t.id)}
+          onAuxClick={(e) => e.button === 1 && close(t.id)}
+          onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+          className={cn(tabClass(active === t.id), "group max-w-[220px] pr-1.5")}
+        >
+          <span className={cn("size-1.5 shrink-0 rounded-full", t.status === "submitted" ? "bg-active" : "bg-transparent")} />
+          <span className="truncate">{t.title}</span>
+          <button
+            type="button"
+            aria-label={`Close ${t.title}`}
+            title="Close (Ctrl+W)"
+            onClick={(e) => {
+              e.stopPropagation();
+              close(t.id);
+            }}
+            className={cn(
+              "ml-auto flex size-5 shrink-0 items-center justify-center rounded-[4px] text-fg-muted hover:bg-border hover:text-fg",
+              active === t.id ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+            )}
+          >
+            <X className="size-3" />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function tabClass(selected: boolean) {
+  return cn(
+    "-mb-px flex h-8 shrink-0 cursor-default items-center gap-2 rounded-t-sm border px-3 text-[12px] whitespace-nowrap transition-colors duration-(--duration-fast)",
+    selected
+      ? "border-border border-b-canvas bg-canvas text-fg"
+      : "border-transparent text-fg-muted hover:bg-elevated/60 hover:text-fg",
+  );
+}
+
+function ListView() {
+  const { filters, pipeline, counts, setPipeline, applyFilters } = useFind();
   const [showFilters, setShowFilters] = useState(false);
   const [q, setQ] = useState(filters.q);
   const search = useRef<HTMLInputElement>(null);
 
-  useEffect(() => init(), [init]);
   useEffect(() => setQ(filters.q), [filters.q]);
-  useKeyboard(search);
 
   // Search as you type, after a short pause.
   useEffect(() => {
@@ -35,65 +124,95 @@ export function FindPage() {
     return () => clearTimeout(t);
   }, [q, filters, applyFilters]);
 
+  // "/" focuses search (from the keyboard handler).
+  useEffect(() => {
+    const focus = () => search.current?.focus();
+    window.addEventListener("helm:focus-search", focus);
+    return () => window.removeEventListener("helm:focus-search", focus);
+  }, []);
+
   const filterCount = activeFilterCount(filters);
 
   return (
-    <div className="flex h-full">
-      <section className="flex w-[400px] shrink-0 flex-col border-r border-border">
-        <div className="flex items-center justify-between px-4 pb-3">
+    <div className="relative flex h-full flex-col">
+      <div className="mx-auto w-full max-w-[1100px] px-6 pt-5">
+        <div className="flex items-center gap-4">
           <h1 className="text-xl font-semibold tracking-tight">Find projects</h1>
           <LiveIndicator />
-        </div>
-
-        <div className="flex items-center gap-2 px-4 pb-3">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-muted" />
-            <input
-              ref={search}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())}
-              placeholder="Search projects"
-              aria-label="Search projects (/)"
-              className="h-8 w-full rounded-sm border border-border bg-canvas pr-7 pl-8 text-[13px] select-text placeholder:text-fg-muted/60 focus:border-accent focus:outline-none"
+          <div className="ml-auto flex items-center gap-2">
+            <div className="relative w-[280px]">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-muted" />
+              <input
+                ref={search}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())}
+                placeholder="Search projects  /"
+                aria-label="Search projects"
+                className="h-8 w-full rounded-sm border border-border bg-canvas pr-7 pl-8 text-[13px] select-text placeholder:text-fg-muted/60 focus:border-accent focus:outline-none"
+              />
+              {q && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setQ("")}
+                  className="absolute top-1/2 right-2 -translate-y-1/2 text-fg-muted hover:text-fg"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+            <Select<SortOrder>
+              aria-label="Sort"
+              value={filters.sort}
+              onValueChange={(sort) => void applyFilters({ ...filters, q, sort })}
+              options={[
+                { value: "newest", label: "Newest" },
+                { value: "price_desc", label: "Budget ↓" },
+                { value: "price_asc", label: "Budget ↑" },
+              ]}
+              className="w-[110px]"
             />
-            {q && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => setQ("")}
-                className="absolute top-1/2 right-2 -translate-y-1/2 text-fg-muted hover:text-fg"
-              >
-                <X className="size-3.5" />
-              </button>
-            )}
+            <Button variant={showFilters || filterCount ? "secondary" : "ghost"} onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>
+              <SlidersHorizontal />
+              Filters
+              {filterCount > 0 && <span className="text-[11px] text-accent tabular-nums">{filterCount}</span>}
+            </Button>
           </div>
-          <Select<SortOrder>
-            aria-label="Sort"
-            value={filters.sort}
-            onValueChange={(sort) => void applyFilters({ ...filters, q, sort })}
-            options={[
-              { value: "newest", label: "Newest" },
-              { value: "price_desc", label: "Budget ↓" },
-              { value: "price_asc", label: "Budget ↑" },
-            ]}
-            className="w-[100px]"
-          />
-          <Button
-            variant={showFilters || filterCount ? "secondary" : "ghost"}
-            size="icon"
-            onClick={() => setShowFilters((v) => !v)}
-            aria-expanded={showFilters}
-            aria-label="Filters"
-            title={filterCount ? `Filters (${filterCount} on)` : "Filters"}
-            className="relative"
-          >
-            <SlidersHorizontal />
-            {filterCount > 0 && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" />}
-          </Button>
         </div>
 
-        {showFilters ? (
+        <div role="tablist" aria-label="Project status" className="mt-4 mb-3 flex gap-1">
+          {PIPELINES.map((t) => (
+            <button
+              key={t.value}
+              type="button"
+              role="tab"
+              aria-selected={pipeline === t.value}
+              onClick={() => setPipeline(t.value)}
+              className={cn(
+                "flex h-7 items-center gap-1.5 rounded-sm px-3 text-[12px] transition-colors duration-(--duration-fast)",
+                pipeline === t.value ? "bg-elevated text-fg" : "text-fg-muted hover:bg-elevated/50 hover:text-fg",
+              )}
+            >
+              {t.label}
+              <span className={cn("text-[11px] tabular-nums", t.value === "new" && counts.new > 0 ? "text-accent" : "text-fg-muted/70")}>
+                {counts[t.value]}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <ProjectList />
+
+      {showFilters && (
+        <aside className="absolute inset-y-0 right-0 z-10 flex w-[380px] flex-col border-l border-border bg-surface shadow-2xl shadow-black/40">
+          <div className="flex h-12 shrink-0 items-center justify-between px-4">
+            <h2 className="text-[13px] font-semibold">Filters</h2>
+            <Button variant="ghost" size="icon" aria-label="Close filters" onClick={() => setShowFilters(false)}>
+              <X />
+            </Button>
+          </div>
           <FilterPanel
             value={filters}
             onClose={() => setShowFilters(false)}
@@ -102,73 +221,64 @@ export function FindPage() {
               void applyFilters({ ...f, q });
             }}
           />
-        ) : (
-          <>
-            <div className="px-4 pb-2">
-              <div role="tablist" aria-label="Project status" className="flex gap-0.5 rounded-sm border border-border bg-canvas p-0.5">
-                {TABS.map((t) => (
-                  <button
-                    key={t.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={pipeline === t.value}
-                    onClick={() => setPipeline(t.value)}
-                    className={cn(
-                      "flex h-7 flex-1 items-center justify-center gap-1.5 rounded-[5px] text-[12px] whitespace-nowrap transition-colors duration-(--duration-fast)",
-                      pipeline === t.value ? "bg-elevated text-fg" : "text-fg-muted hover:text-fg",
-                    )}
-                  >
-                    {t.label}
-                    {t.value === "new" && counts.new > 0 && (
-                      <span className="rounded-full bg-accent px-1.5 text-[10px] leading-4 font-medium text-canvas tabular-nums">
-                        {counts.new > 999 ? "999+" : counts.new}
-                      </span>
-                    )}
-                    {t.value !== "new" && counts[t.value] > 0 && (
-                      <span className="text-[11px] text-fg-muted/70 tabular-nums">{counts[t.value]}</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <ProjectList />
-          </>
-        )}
-      </section>
-
-      <section className="min-w-0 flex-1 overflow-y-auto">
-        <ProjectDetail />
-      </section>
+        </aside>
+      )}
     </div>
   );
 }
 
-/** ↑/↓ or J/K move, O opens on Freelancer, S marks submitted, X ignores, / searches. */
-function useKeyboard(search: React.RefObject<HTMLInputElement | null>) {
+/**
+ * List: ↑/↓ or J/K move, Enter opens (Ctrl+Enter in the background).
+ * Anywhere: O opens on Freelancer, S marks submitted, X ignores, / searches,
+ * Ctrl+W closes the tab, Ctrl+Tab / Ctrl+Shift+Tab switch tabs, Esc returns to the list.
+ */
+function useKeyboard() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      const tabs = useTabs.getState();
+      const key = e.key.toLowerCase();
+
+      if (e.ctrlKey && key === "tab") {
+        tabs.cycle(e.shiftKey ? -1 : 1);
+        e.preventDefault();
+        return;
+      }
+      if (e.ctrlKey && key === "w") {
+        if (tabs.active) tabs.close(tabs.active);
+        e.preventDefault();
+        return;
+      }
+
       const t = e.target as HTMLElement;
       // Typing in a field, or using a dropdown, keeps its own keys.
       if (t.closest("input, textarea, [contenteditable], [aria-haspopup]")) return;
-      const { projects, selectedId, select, setStatus } = useFind.getState();
-      const i = projects.findIndex((p) => p.id === selectedId);
-      const current = i >= 0 ? projects[i] : undefined;
-      const key = e.key.toLowerCase();
-      if (key === "arrowdown" || key === "j") {
-        const next = projects[Math.min(projects.length - 1, i + 1)];
-        if (next) select(next.id);
-      } else if (key === "arrowup" || key === "k") {
-        const prev = projects[Math.max(0, i - 1)];
-        if (prev) select(prev.id);
-      } else if (key === "o" && current) {
-        void openExternal(current.url);
-      } else if (key === "s" && current && current.status !== "submitted") {
-        void setStatus(current.id, "submitted").catch(() => undefined);
-      } else if (key === "x" && current && current.status !== "ignored") {
-        void setStatus(current.id, "ignored").catch(() => undefined);
-      } else if (key === "/") {
-        search.current?.focus();
+      if (e.altKey || e.metaKey || (e.ctrlKey && key !== "enter")) return;
+
+      const find = useFind.getState();
+      // The project the keys act on: the open tab, or the list cursor.
+      const tab = tabs.tabs.find((x) => x.id === tabs.active);
+      const i = find.projects.findIndex((p) => p.id === find.selectedId);
+      const cursor = i >= 0 ? find.projects[i] : undefined;
+      const target = tab ?? cursor;
+
+      if (!tab && (key === "arrowdown" || key === "j")) {
+        const next = find.projects[Math.min(find.projects.length - 1, i + 1)];
+        if (next) find.select(next.id);
+      } else if (!tab && (key === "arrowup" || key === "k")) {
+        const prev = find.projects[Math.max(0, i - 1)];
+        if (prev) find.select(prev.id);
+      } else if (!tab && key === "enter" && cursor) {
+        find.open(cursor.id, e.ctrlKey);
+      } else if (tab && key === "escape") {
+        tabs.activate(null);
+      } else if (key === "o" && target) {
+        void openExternal(target.url);
+      } else if (key === "s" && target && target.status !== "submitted") {
+        void find.setStatus(target.id, "submitted").catch(() => undefined);
+      } else if (key === "x" && target && target.status !== "ignored") {
+        void find.setStatus(target.id, "ignored").catch(() => undefined);
+      } else if (key === "/" && !tab) {
+        window.dispatchEvent(new Event("helm:focus-search"));
       } else {
         return;
       }
@@ -176,5 +286,5 @@ function useKeyboard(search: React.RefObject<HTMLInputElement | null>) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [search]);
+  }, []);
 }

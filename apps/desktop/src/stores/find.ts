@@ -3,6 +3,7 @@ import { errorMessage } from "@/services/api";
 import { connectLive } from "@/services/live";
 import { notifyNewProjects } from "@/services/notify";
 import { listFind, loadSavedFilters, saveFilters, setProjectStatus } from "@/services/projects";
+import { useTabs } from "@/stores/tabs";
 import { EMPTY_FILTERS, type FindFilters, type LiveStatus, type Pipeline, type Project } from "@/types/project";
 
 type Counts = Record<Pipeline, number>;
@@ -39,7 +40,10 @@ interface FindStore {
   loadMore: () => Promise<void>;
   setPipeline: (p: Pipeline) => void;
   applyFilters: (f: FindFilters) => Promise<void>;
+  /** Moves the list cursor (keyboard highlight) without opening anything. */
   select: (id: string | null) => void;
+  /** Opens a project in a tab (Ctrl+click: in the background) and marks it seen. */
+  open: (id: string, background?: boolean) => void;
   setStatus: (id: string, status: "viewed" | "submitted" | "ignored") => Promise<void>;
 }
 
@@ -133,7 +137,7 @@ export const useFind = create<FindStore>((set, get) => {
       void (async () => {
         try {
           const saved = await loadSavedFilters();
-          if (saved) set({ filters: saved });
+          if (saved) set({ filters: saved.filters });
         } catch {
           /* first run: no saved filters yet */
         }
@@ -187,26 +191,36 @@ export const useFind = create<FindStore>((set, get) => {
       await Promise.all([refresh(), saveFilters(filters).catch(() => undefined)]);
     },
 
-    select: (id) => {
+    select: (id) => set({ selectedId: id }),
+
+    open: (id, background = false) => {
+      const project = get().projects.find((p) => p.id === id);
+      if (!project) return;
       set({ selectedId: id });
-      if (!id) return;
       if (get().fresh.has(id)) {
         const fresh = new Set(get().fresh);
         fresh.delete(id);
         set({ fresh });
       }
-      // The detail pane loads the project, which marks a new one seen on the server.
-      if (get().projects.find((p) => p.id === id)?.status === "new") applyLocalStatus(id, "viewed");
+      // The tab loads the project, which marks a new one seen on the server.
+      if (project.status === "new") applyLocalStatus(id, "viewed");
+      const status = project.status === "new" ? "viewed" : project.status;
+      useTabs.getState().open({ id, title: project.title, url: project.url, status }, background);
     },
 
     setStatus: async (id, status) => {
-      const previous = get().projects.find((p) => p.id === id)?.status;
+      const tabs = useTabs.getState();
+      const previous = get().projects.find((p) => p.id === id)?.status ?? tabs.tabs.find((t) => t.id === id)?.status;
       applyLocalStatus(id, status);
+      tabs.setStatus(id, status);
       try {
         const { project } = await setProjectStatus(id, status);
         set({ projects: get().projects.map((p) => (p.id === id ? { ...p, ...project } : p)) });
       } catch (e) {
-        if (previous) applyLocalStatus(id, previous);
+        if (previous) {
+          applyLocalStatus(id, previous);
+          tabs.setStatus(id, previous);
+        }
         throw e;
       }
     },

@@ -273,6 +273,34 @@ async def get_project(project_id: str, auth: AuthContext = Depends(get_auth)):
     return {"project": project, "bids": bids, "events": events}
 
 
+@router.get("/{project_id}/live")
+async def get_project_live(project_id: str, auth: AuthContext = Depends(get_auth)):
+    """Fresh details from Freelancer for one project (bids, client ratings, upgrades...).
+
+    Saved into raw_snapshot so they stay available offline. Failures return the
+    saved project with `details_error` instead of an HTTP error.
+    """
+    from services.freelancer_search import fetch_project_details
+
+    project = store.get_project(auth.user_id, project_id, persistent=auth.persistent)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    saved = project.get("raw_snapshot") or {}
+    try:
+        fresh = await fetch_project_details(str(project["freelancer_project_id"]))
+    except Exception as exc:
+        return {"project": project, "details": saved.get("details"), "details_error": str(exc) or "Freelancer unavailable"}
+    if not fresh:
+        return {"project": project, "details": saved.get("details"), "details_error": "Not found on Freelancer"}
+
+    fields: dict = {"raw_snapshot": {**saved, "details": fresh["details"]}}
+    for key in ("bid_count", "bid_avg"):
+        if fresh.get(key) is not None:
+            fields[key] = fresh[key]
+    updated = store.update_project(auth.user_id, project_id, fields, persistent=auth.persistent) or project
+    return {"project": updated, "details": fresh["details"]}
+
+
 @router.post("/sync")
 async def sync_projects(body: ProjectSyncRequest, auth: AuthContext = Depends(get_auth)):
     incoming = [p.model_dump() for p in body.projects]

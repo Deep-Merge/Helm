@@ -24,6 +24,28 @@ export interface Project {
   submitted_at: string | null;
 }
 
+/** Fresh facts from Freelancer, loaded when a project is opened. */
+export interface ProjectDetails {
+  language: string | null;
+  status: string | null;
+  bid_period_days: number | null;
+  bidding_ends_at: string | null;
+  upgrades: string[];
+  hourly_commitment: { hours: number; interval: string | null } | null;
+  client: {
+    city: string | null;
+    country: string | null;
+    country_code: string | null;
+    rating: number | null;
+    reviews: number | null;
+    on_time_pct: number | null;
+    on_budget_pct: number | null;
+    positive_pct: number | null;
+    payment_rating: number | null;
+    communication_rating: number | null;
+  };
+}
+
 export interface Bid {
   id: string;
   project_id: string;

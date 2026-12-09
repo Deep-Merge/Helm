@@ -195,6 +195,89 @@ async def fetch_freelancer_projects_by_ids(project_ids: list[str]) -> dict[str, 
     return mapped
 
 
+_UPGRADE_LABELS = {
+    "urgent": "Urgent",
+    "featured": "Featured",
+    "sealed": "Sealed bids",
+    "NDA": "NDA",
+    "fulltime": "Full-time",
+    "recruiter": "Recruiter",
+    "qualified": "Qualified only",
+    "premium": "Premium",
+    "ip_contract": "IP agreement",
+    "non_compete": "Non-compete",
+    "assisted": "Assisted",
+    "project_management": "Managed",
+    "pf_only": "Preferred freelancers",
+    "nonpublic": "Private",
+}
+
+
+def _pct(value: Any) -> int | None:
+    return round(float(value) * 100) if isinstance(value, (int, float)) else None
+
+
+def project_details(project: dict[str, Any]) -> dict[str, Any]:
+    """Extra facts for the detail view that the list does not store in columns."""
+    owner = project.get("owner_info") or {}
+    rep = ((owner.get("reputation") or {}).get("entire_history") or {})
+    categories = rep.get("category_ratings") or {}
+    hourly = project.get("hourly_project_info") or {}
+    commitment = hourly.get("commitment") or {}
+    upgrades = project.get("upgrades") or {}
+    submitted = project.get("time_submitted")
+    bidperiod = project.get("bidperiod")
+    return {
+        "language": project.get("language"),
+        "status": project.get("frontend_project_status") or project.get("status"),
+        "bid_period_days": bidperiod,
+        "bidding_ends_at": (
+            datetime.fromtimestamp(int(submitted) + int(bidperiod) * 86400, tz=timezone.utc).isoformat()
+            if submitted and bidperiod
+            else None
+        ),
+        "upgrades": [label for key, label in _UPGRADE_LABELS.items() if upgrades.get(key) is True],
+        "hourly_commitment": (
+            {"hours": commitment.get("hours"), "interval": commitment.get("interval")} if commitment.get("hours") else None
+        ),
+        "client": {
+            "city": owner.get("city"),
+            "country": (owner.get("country") or {}).get("name"),
+            "country_code": ((owner.get("country") or {}).get("code") or "").upper() or None,
+            "rating": rep.get("overall"),
+            "reviews": _review_count(rep),
+            "on_time_pct": _pct(rep.get("on_time")),
+            "on_budget_pct": _pct(rep.get("on_budget")),
+            "positive_pct": _pct(rep.get("positive")),
+            "payment_rating": categories.get("payment_prom") or None,
+            "communication_rating": categories.get("communication") or None,
+        },
+    }
+
+
+async def fetch_project_details(freelancer_project_id: str) -> dict[str, Any] | None:
+    """One project straight from Freelancer, with the extra detail facts."""
+    params = [
+        ("full_description", "true"),
+        ("job_details", "true"),
+        ("owner_info", "true"),
+        ("location_details", "true"),
+        ("upgrade_details", "true"),
+        ("projects[]", freelancer_project_id),
+    ]
+    url = f"https://www.freelancer.com/api/projects/0.1/projects/?{urlencode(params)}"
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        res = await client.get(url)
+        res.raise_for_status()
+        payload = res.json()
+    projects = (payload.get("result") or {}).get("projects") or []
+    if not projects:
+        return None
+    raw = projects[0]
+    mapped = map_freelancer_project(raw)
+    return {"bid_count": mapped.get("bid_count"), "bid_avg": mapped.get("bid_avg"), "details": project_details(raw)}
+
+
 def _sort_batch_newest_first(batch: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(batch, key=lambda item: item.get("time_submitted_ts") or 0, reverse=True)
 

@@ -1,5 +1,5 @@
 import { api } from "@/services/api";
-import type { Bid, FindFilters, FindPage, Pipeline, Project } from "@/types/project";
+import type { Bid, FindFilters, FindPage, Pipeline, Project, ProjectDetails } from "@/types/project";
 
 export const PAGE_SIZE = 40;
 
@@ -37,6 +37,13 @@ export function getProject(id: string): Promise<{ project: Project; bids: Bid[] 
   return api(`/projects/${id}`);
 }
 
+/** Current details straight from Freelancer (also refreshes the bid count). */
+export function getProjectLive(
+  id: string,
+): Promise<{ project: Project; details: ProjectDetails | null; details_error?: string }> {
+  return api(`/projects/${id}/live`);
+}
+
 export function setProjectStatus(id: string, status: "viewed" | "submitted" | "ignored"): Promise<{ project: Project }> {
   return api(`/projects/${id}/status`, { method: "PATCH", json: { status } });
 }
@@ -70,10 +77,12 @@ export function updateBid(id: string, patch: { proposal_text?: string; bid_amoun
   return api<{ bid: Bid }>(`/bids/${id}`, { method: "PATCH", json: patch });
 }
 
-// ---- The Find filters, kept on the server as the "Desktop" preset so the
-// ---- live checker knows which new projects deserve a notification.
+// ---- Filters. The Find page's current filters live on the server as the
+// ---- "Desktop" preset, so the live checker knows which new projects deserve a
+// ---- notification. Other saved presets (from the old dashboard or "Save as")
+// ---- can be loaded into the Find page.
 
-const PRESET_NAME = "Desktop";
+const CURRENT = "Desktop";
 
 interface SavedFilter {
   id: string;
@@ -89,13 +98,16 @@ interface SavedFilter {
   days?: number | null;
 }
 
+export interface Preset {
+  id: string;
+  name: string;
+  filters: FindFilters;
+}
+
 const toStr = (n: number | null | undefined) => (n ? String(n) : "");
 const toNum = (s: string) => (num(s) ? Number(s) : null);
 
-export async function loadSavedFilters(): Promise<FindFilters | null> {
-  const { filters } = await api<{ filters: SavedFilter[] }>("/filters");
-  const f = filters.find((x) => x.name === PRESET_NAME);
-  if (!f) return null;
+function fromSaved(f: SavedFilter): FindFilters {
   const days = String(f.days ?? "");
   return {
     q: f.q ?? "",
@@ -111,9 +123,9 @@ export async function loadSavedFilters(): Promise<FindFilters | null> {
   };
 }
 
-export async function saveFilters(f: FindFilters): Promise<void> {
-  const body = {
-    name: PRESET_NAME,
+function toSaved(name: string, f: FindFilters) {
+  return {
+    name,
     q: f.q.trim() || null,
     countries: f.excludeCountries,
     skills: f.skills,
@@ -124,10 +136,54 @@ export async function saveFilters(f: FindFilters): Promise<void> {
     budget_type: f.budgetType,
     days: f.days ? Number(f.days) : null,
   };
+}
+
+async function listSaved(): Promise<SavedFilter[]> {
+  return (await api<{ filters: SavedFilter[] }>("/filters")).filters;
+}
+
+/** Presets saved in the account (everything except the Find page's current filters). */
+export async function listPresets(): Promise<Preset[]> {
+  return (await listSaved())
+    .filter((f) => f.name !== CURRENT)
+    .map((f) => ({ id: f.id, name: f.name, filters: fromSaved(f) }));
+}
+
+/**
+ * The Find page's filters. On first use there are none yet, so the account's
+ * most recent saved preset is imported (and becomes the current filters).
+ */
+export async function loadSavedFilters(): Promise<{ filters: FindFilters; importedFrom?: string } | null> {
+  const saved = await listSaved();
+  const current = saved.find((f) => f.name === CURRENT);
+  if (current) return { filters: fromSaved(current) };
+  const preset = saved.at(-1);
+  if (!preset) return null;
+  const filters = fromSaved(preset);
+  await saveFilters(filters);
+  return { filters, importedFrom: preset.name };
+}
+
+/** Replaces a named preset (create, or overwrite one with the same name). */
+async function replacePreset(name: string, f: FindFilters): Promise<void> {
   // Replace rather than PATCH: the update endpoint ignores nulls, so a cleared field would stick.
-  const { filters } = await api<{ filters: SavedFilter[] }>("/filters");
-  await api("/filters", { method: "POST", json: body });
-  for (const old of filters.filter((x) => x.name === PRESET_NAME)) {
+  const saved = await listSaved();
+  await api("/filters", { method: "POST", json: toSaved(name, f) });
+  for (const old of saved.filter((x) => x.name === name)) {
     await api(`/filters/${old.id}`, { method: "DELETE" });
   }
+}
+
+export function saveFilters(f: FindFilters): Promise<void> {
+  return replacePreset(CURRENT, f);
+}
+
+export function savePreset(name: string, f: FindFilters): Promise<void> {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed === CURRENT) throw new Error("Choose another name.");
+  return replacePreset(trimmed, f);
+}
+
+export async function deletePreset(id: string): Promise<void> {
+  await api(`/filters/${id}`, { method: "DELETE" });
 }
