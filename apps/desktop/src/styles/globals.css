@@ -50,6 +50,35 @@
   }
 }
 
+/*
+ * Light theme: the same tokens with daylight values. Chosen in Settings → Appearance
+ * (or follows Windows); the class sits on <html>.
+ */
+html.light {
+  color-scheme: light;
+  --color-canvas: #f7f7f8;
+  --color-surface: #ffffff;
+  --color-elevated: #efeff2;
+  --color-border: #e1e1e6;
+  --color-fg: #18181b;
+  --color-fg-muted: #6b6b76;
+  --color-accent: #6a58e0;
+  --color-active: #0f8a62;
+  --color-danger: #d1343e;
+  --color-warning: #b26a12;
+}
+
+html:not(.light) {
+  color-scheme: dark;
+}
+
+/* Softer shadows in daylight: the dark theme's black shadows look heavy on white. */
+html.light .shadow-black\/40,
+html.light .shadow-2xl,
+html.light .shadow-xl {
+  --tw-shadow-color: rgb(24 24 27 / 0.1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-select-down,
   .animate-select-up,
