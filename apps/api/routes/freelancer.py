@@ -1,5 +1,7 @@
 """Freelancer login (for reads that need one) and the project clarification board."""
 
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
@@ -56,17 +58,43 @@ async def remove_login(auth: AuthContext = Depends(get_auth)):
     return {"connected": False}
 
 
-@router.get("/projects/{project_id}/clarifications")
-async def project_clarifications(project_id: str, auth: AuthContext = Depends(get_auth)):
-    """The project's clarification board. Problems come back as `error`, not HTTP errors."""
+def _project(auth: AuthContext, project_id: str) -> dict:
     project = store.get_project(auth.user_id, project_id, persistent=auth.persistent)
     if not project:
         raise HTTPException(404, "Project not found")
+    return project
+
+
+@router.get("/projects/{project_id}/clarifications")
+async def saved_clarifications(project_id: str, auth: AuthContext = Depends(get_auth)):
+    """The board as last saved in the database. Never calls Freelancer.
+
+    `board` is null when it was never loaded; `fetched_at` is when it was saved.
+    """
+    saved = (_project(auth, project_id).get("raw_snapshot") or {}).get("clarifications") or {}
+    return {"board": saved.get("board"), "fetched_at": saved.get("fetched_at")}
+
+
+@router.post("/projects/{project_id}/clarifications/refresh")
+async def refresh_clarifications(project_id: str, auth: AuthContext = Depends(get_auth)):
+    """Reads the board from Freelancer and saves it with the project.
+
+    On failure the saved copy is returned unchanged, with `error`.
+    """
+    project = _project(auth, project_id)
+    saved = (project.get("raw_snapshot") or {}).get("clarifications") or {}
     try:
-        return await clar.fetch_board(str(project["freelancer_project_id"]))
+        board = await clar.fetch_board(str(project["freelancer_project_id"]))
     except clar.LoginMissing:
-        return {"error": "login_missing"}
+        return {**saved, "board": saved.get("board"), "error": "login_missing"}
     except clar.LoginExpired:
-        return {"error": "login_expired"}
+        return {**saved, "board": saved.get("board"), "error": "login_expired"}
     except Exception as exc:
-        return {"error": str(exc) or "Freelancer unavailable"}
+        return {**saved, "board": saved.get("board"), "error": str(exc) or "Freelancer unavailable"}
+
+    entry = {"board": board, "fetched_at": datetime.now(timezone.utc).isoformat()}
+    # Re-read right before writing so a details refresh in between isn't lost.
+    latest = _project(auth, project_id)
+    snapshot = {**(latest.get("raw_snapshot") or {}), "clarifications": entry}
+    store.update_project(auth.user_id, project_id, {"raw_snapshot": snapshot}, persistent=auth.persistent)
+    return entry

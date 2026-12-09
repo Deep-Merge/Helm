@@ -45,6 +45,20 @@ export interface ClarificationBoard {
   error?: string;
 }
 
-export function getClarifications(projectId: string): Promise<ClarificationBoard> {
+/** A board as saved in the database. board is null when it was never loaded. */
+export interface SavedBoard {
+  board: ClarificationBoard | null;
+  fetched_at: string | null;
+  /** Set by refresh when Freelancer couldn't be read; board is then the old saved copy. */
+  error?: string;
+}
+
+/** The saved copy only; doesn't contact Freelancer. */
+export function getSavedClarifications(projectId: string): Promise<SavedBoard> {
   return api(`/projects/${projectId}/clarifications`);
+}
+
+/** Reads the board from Freelancer and saves it. */
+export function refreshClarifications(projectId: string): Promise<SavedBoard> {
+  return api(`/projects/${projectId}/clarifications/refresh`, { method: "POST" });
 }

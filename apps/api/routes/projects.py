@@ -293,7 +293,9 @@ async def get_project_live(project_id: str, auth: AuthContext = Depends(get_auth
     if not fresh:
         return {"project": project, "details": saved.get("details"), "details_error": "Not found on Freelancer"}
 
-    fields: dict = {"raw_snapshot": {**saved, "details": fresh["details"]}}
+    # Re-read before writing: the clarification board may have been saved meanwhile.
+    latest = store.get_project(auth.user_id, project_id, persistent=auth.persistent) or project
+    fields: dict = {"raw_snapshot": {**(latest.get("raw_snapshot") or {}), "details": fresh["details"]}}
     for key in ("bid_count", "bid_avg"):
         if fresh.get(key) is not None:
             fields[key] = fresh[key]

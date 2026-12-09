@@ -1,6 +1,6 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Check, Copy, Download, KeyRound, Loader2, MessagesSquare, RotateCw } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/Button";
 import { Segmented } from "@/components/ui/Segmented";
@@ -8,19 +8,20 @@ import { useNow } from "@/hooks/useNow";
 import { longAge } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/services/api";
-import { type BoardComment, type BoardUser, type ClarificationBoard as Board, getClarifications } from "@/services/freelancer";
+import { type BoardComment, type BoardUser, getSavedClarifications, refreshClarifications, type SavedBoard } from "@/services/freelancer";
 import { useProfile } from "@/stores/profile";
 
 type View = "all" | "answered";
 const VIEW_KEY = "helm.board.view";
 
-/** Boards already loaded this session, so tabs and reopened projects keep them. */
-const cache = new Map<string, { board: Board; at: number }>();
-
-/** The project's public Q&A. Loads only when asked, with the Freelancer login from Settings. */
+/**
+ * The project's public Q&A. Shows the copy saved in the database; the Load / reload button
+ * reads it from Freelancer (with the login from Settings) and saves it again.
+ */
 export function ClarificationBoard({ projectId, title }: { projectId: string; title?: string }) {
-  const [entry, setEntry] = useState(() => cache.get(projectId) ?? null);
-  const [loading, setLoading] = useState(false);
+  const [saved, setSaved] = useState<SavedBoard | null>(null);
+  const [reading, setReading] = useState(true); // the saved copy, on open
+  const [loading, setLoading] = useState(false); // from Freelancer
   const [view, setViewState] = useState<View>(() => (localStorage.getItem(VIEW_KEY) === "answered" ? "answered" : "all"));
   const [copied, setCopied] = useState(false);
   const myName = useProfile((s) => s.name);
@@ -32,19 +33,28 @@ export function ClarificationBoard({ projectId, title }: { projectId: string; ti
     setViewState(v);
   };
 
+  useEffect(() => {
+    let live = true;
+    setReading(true);
+    getSavedClarifications(projectId)
+      .then((s) => live && setSaved(s))
+      .catch((e) => live && setSaved({ board: null, fetched_at: null, error: errorMessage(e) }))
+      .finally(() => live && setReading(false));
+    return () => {
+      live = false;
+    };
+  }, [projectId]);
+
   const load = () => {
     setLoading(true);
-    getClarifications(projectId)
-      .catch((e): Board => ({ error: errorMessage(e) }))
-      .then((board) => {
-        const next = { board, at: Date.now() };
-        if (!board.error) cache.set(projectId, next);
-        setEntry(next);
-      })
+    refreshClarifications(projectId)
+      .catch((e): SavedBoard => ({ board: saved?.board ?? null, fetched_at: saved?.fetched_at ?? null, error: errorMessage(e) }))
+      .then(setSaved)
       .finally(() => setLoading(false));
   };
 
-  const board = entry?.board;
+  const board = saved?.board ?? null;
+  const loadError = saved?.error;
   const users = board?.users ?? {};
   const isClient = (userId: number) => !!users[String(userId)]?.is_client;
   // Yours: posted from the logged-in account, or under the name set in Settings.
@@ -67,7 +77,7 @@ export function ClarificationBoard({ projectId, title }: { projectId: string; ti
   const shown = all
     .filter((c) => view === "all" || answered(c))
     .sort((a, b) => Number(threadIsMine(b)) - Number(threadIsMine(a)));
-  const needsLogin = board?.error === "login_missing" || board?.error === "login_expired";
+  const needsLogin = loadError === "login_missing" || loadError === "login_expired";
 
   const copy = () => {
     const nameOf = (id: number) => {
@@ -98,15 +108,15 @@ export function ClarificationBoard({ projectId, title }: { projectId: string; ti
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <MessagesSquare className="size-4 text-fg-muted" />
         <h2 className="text-[14px] font-semibold">Clarification board</h2>
-        {board && !board.error && <span className="text-[12px] text-fg-muted tabular-nums">{all.length}</span>}
-        {entry && !board?.error && (
-          <span className="text-[12px] text-fg-muted/70" title={new Date(entry.at).toLocaleString()}>
-            · loaded {longAge(new Date(entry.at).toISOString(), now)}
+        {board && <span className="text-[12px] text-fg-muted tabular-nums">{all.length}</span>}
+        {board && saved?.fetched_at && (
+          <span className="text-[12px] text-fg-muted/70" title={`Saved ${new Date(saved.fetched_at).toLocaleString()}`}>
+            · saved {longAge(saved.fetched_at, now)}
           </span>
         )}
 
         <div className="ml-auto flex items-center gap-2">
-          {board && !board.error && all.length > 0 && (
+          {board && all.length > 0 && (
             <>
               <Segmented
                 label="Which questions to show"
@@ -123,8 +133,8 @@ export function ClarificationBoard({ projectId, title }: { projectId: string; ti
               </Button>
             </>
           )}
-          {entry ? (
-            <Button size="sm" variant="ghost" onClick={load} disabled={loading} title="Load the board again">
+          {board ? (
+            <Button size="sm" variant="ghost" onClick={load} disabled={loading} title="Read the board from Freelancer again and save it">
               {loading ? <Loader2 className="animate-spin" /> : <RotateCw />}
             </Button>
           ) : (
@@ -136,22 +146,34 @@ export function ClarificationBoard({ projectId, title }: { projectId: string; ti
         </div>
       </div>
 
-      {!entry ? (
-        <p className="text-[13px] text-fg-muted">{loading ? "Loading…" : "Not loaded. Click Load board to read the questions from Freelancer."}</p>
-      ) : needsLogin ? (
-        <div className="flex items-center gap-3 rounded-md border border-border bg-surface px-4 py-3 text-[13px] text-fg-muted">
+      {needsLogin && (
+        <div className="mb-4 flex items-center gap-3 rounded-md border border-border bg-surface px-4 py-3 text-[13px] text-fg-muted">
           <KeyRound className="size-4 shrink-0" />
           <span className="flex-1">
-            {board?.error === "login_expired"
-              ? "Your Freelancer login has expired. Paste a fresh value in Settings to see the questions."
+            {loadError === "login_expired"
+              ? "Your Freelancer login has expired. Paste a fresh value in Settings to load the board."
               : "Freelancer only shows this board to logged-in users. Add your Freelancer login in Settings."}
+            {board && " Showing the saved copy."}
           </span>
           <Button size="sm" onClick={() => navigate("/settings")}>
             Open Settings
           </Button>
         </div>
-      ) : board?.error ? (
-        <p className="text-[13px] text-danger select-text">Couldn't load the board: {board.error}</p>
+      )}
+      {loadError && !needsLogin && (
+        <p className="mb-4 text-[13px] text-danger select-text">
+          Couldn't load the board: {loadError}
+          {board && <span className="text-fg-muted"> Showing the saved copy.</span>}
+        </p>
+      )}
+
+      {!board ? (
+        !needsLogin &&
+        !loadError && (
+          <p className="text-[13px] text-fg-muted">
+            {reading ? "Loading…" : loading ? "Reading from Freelancer…" : "Not loaded yet. Click Load board to read the questions from Freelancer."}
+          </p>
+        )
       ) : all.length === 0 ? (
         <p className="text-[13px] text-fg-muted">No questions yet.</p>
       ) : shown.length === 0 ? (
