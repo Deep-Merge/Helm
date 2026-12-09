@@ -1,13 +1,13 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { CheckCheck, CheckCircle2, Zap, List, Loader2, MessagesSquare, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { projectDetailsText } from "@/lib/copy-details";
 import { cn } from "@/lib/utils";
 import { markAllSeen } from "@/services/projects";
+import { getWriter } from "@/services/writer";
 import { openExternal } from "@/services/windows";
 import { bucketOf, useFind } from "@/stores/find";
 import { useProposals } from "@/stores/proposals";
@@ -404,23 +404,36 @@ function MarkAllSeen({ count }: { count: number }) {
   );
 }
 
-/** Shown next to Live while auto-write is on; clicking it opens the setting. */
+/** Auto-write on/off right next to Live: new matching projects open in tabs with their proposal being written. */
 function AutoWriteBadge() {
-  const enabled = useAutoWrite((s) => s.enabled);
-  const navigate = useNavigate();
-  if (!enabled) return null;
+  const { enabled, setEnabled } = useAutoWrite();
+  const [keySet, setKeySet] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    getWriter()
+      .then((w) => setKeySet(w.key_set))
+      .catch(() => setKeySet(null));
+  }, []);
+
+  const noKey = keySet === false;
+  const on = enabled && !noKey;
   return (
-    <button
-      type="button"
-      onClick={() => {
-        localStorage.setItem("helm.settings.section", "claude");
-        navigate("/settings");
-      }}
-      title="Auto-write is on: new matching projects open in background tabs with their proposal being written. Click to change."
-      className="flex items-center gap-1.5 text-[12px] whitespace-nowrap text-fg/80 transition-colors hover:text-fg"
+    <label
+      title={
+        noKey
+          ? "Add your Claude API key in Settings to use auto-write"
+          : on
+            ? "Auto-write is on: new matching projects open in background tabs with their proposal being written"
+            : "Turn on to open new matching projects in background tabs and write their proposals automatically"
+      }
+      className={cn(
+        "flex cursor-pointer items-center gap-1.5 text-[12px] whitespace-nowrap select-none",
+        noKey ? "cursor-not-allowed opacity-50" : on ? "text-fg/85" : "text-fg-muted hover:text-fg",
+      )}
     >
-      <Zap className="size-3 fill-accent text-accent" />
+      <Zap className={cn("size-3", on ? "fill-accent text-accent" : "text-fg-muted")} />
       Auto-write
-    </button>
+      <Switch aria-label="Auto-write proposals" checked={on} disabled={noKey} onCheckedChange={setEnabled} />
+    </label>
   );
 }

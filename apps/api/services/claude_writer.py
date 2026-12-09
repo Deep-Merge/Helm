@@ -87,8 +87,20 @@ def _portfolio_block(items: list[dict[str, Any]]) -> str:
             parts.append(f"  Link: {p['link']}")
         lines.append("\n".join(parts))
     return (
-        "<portfolio>\nThe freelancer's past projects. Mention at most one, and only when it genuinely matches this project. "
-        "Include its link only if the rules ask for links.\n\n" + "\n\n".join(lines) + "\n</portfolio>"
+        "<portfolio>\n"
+        "The freelancer's real past projects. Use them as concrete, specific evidence, never as generic claims.\n"
+        "- Normal bids: when one project genuinely matches this job, mention it by name in one or two sentences that say "
+        "what was built, the business problem it solved, and the part most relevant to this client (a feature, an integration, "
+        "a workflow). It should read like real work the freelancer did, not a slogan. At most one; if none fits, mention none. "
+        "Include its link only if the rules ask for links.\n"
+        "- When the client asks to see past work (portfolio, examples, samples, similar projects, links, previous work): share "
+        "the 2-3 most relevant projects as a short list. For each: the name, what was built and why (the client's problem it "
+        "solved), the stack that matters for this job, and its link when it has one. One or two sentences each, professional "
+        "and specific. Include the links here even if the rules don't ask for them, and let the proposal run longer than "
+        "usual for this list.\n"
+        "- Use only the details written below. Never add metrics, clients, users, results or features that aren't here.\n\n"
+        + "\n\n".join(lines)
+        + "\n</portfolio>"
     )
 
 
@@ -157,6 +169,19 @@ def client_keyword(description: str) -> tuple[str, str] | None:
     return None
 
 
+_PORTFOLIO_ASK = re.compile(
+    r"\b(?:portfolio|past work|previous work|prior work|work samples?|samples? of (?:your )?work|examples? of (?:your )?"
+    r"(?:work|projects?|previous|past|similar)|similar (?:projects?|work)|links? to (?:your )?(?:work|projects?|sites?|apps?)|"
+    r"(?:show|share|send|provide|include) (?:me |us )?(?:your )?(?:a )?(?:examples?|samples?|links?|work|projects?))",
+    re.I,
+)
+
+
+def asks_for_portfolio(description: str) -> bool:
+    """Whether the client asks bidders to show past work."""
+    return bool(_PORTFOLIO_ASK.search(description or ""))
+
+
 def _ensure_keyword(proposal: str, keyword: tuple[str, str] | None) -> str:
     """Guarantee the client's required word is there; for "start", it must be the very first thing."""
     if not keyword:
@@ -207,6 +232,12 @@ def user_message(project: dict[str, Any], direction: str | None) -> str:
         word, mode = keyword
         where = "begin with exactly" if mode == "start" else "include exactly"
         parts += ["", f"<client_requirement>The client screens bids: the proposal must {where}: {word}</client_requirement>"]
+    if asks_for_portfolio(project.get("description") or ""):
+        parts += [
+            "",
+            "<client_requirement>The client asks to see past work: include the 2-3 most relevant portfolio projects, "
+            "each with what was built, why, the relevant stack and its link.</client_requirement>",
+        ]
     board = _board_text(project)
     if board:
         parts += ["", "<clarification_board>", board, "</clarification_board>"]
