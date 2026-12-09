@@ -240,13 +240,13 @@ function ThemePreview({ light, half }: { light: boolean; half?: boolean }) {
     ? { canvas: "#f7f7f8", surface: "#ffffff", border: "#e1e1e6", fg: "#18181b", muted: "#c9c9d0", accent: "#6a58e0" }
     : { canvas: "#09090b", surface: "#141417", border: "#34343a", fg: "#f4f4f5", muted: "#3f3f46", accent: "#a89cf5" };
   return (
-    <div className="flex h-full" style={{ background: c.canvas, width: half ? "50%" : "100%" }}>
+    <div className="flex h-full overflow-hidden" style={{ background: c.canvas, width: half ? "50%" : "100%" }}>
       <div className="w-[18%] border-r" style={{ borderColor: c.border, background: c.surface }}>
         <div className="mx-auto mt-2 size-2 rounded-full" style={{ background: c.accent }} />
       </div>
-      <div className="flex-1 space-y-1.5 p-2.5">
+      <div className="min-w-0 flex-1 space-y-1.5 p-2.5">
         <div className="h-1.5 w-1/2 rounded-full" style={{ background: c.fg }} />
-        {[0, 1, 2].map((i) => (
+        {[0, 1].map((i) => (
           <div key={i} className="rounded-[4px] border p-1.5" style={{ borderColor: c.border, background: c.surface }}>
             <div className="h-1 w-3/4 rounded-full" style={{ background: i === 0 ? c.accent : c.muted }} />
             <div className="mt-1 h-1 w-1/2 rounded-full" style={{ background: c.muted }} />
@@ -278,7 +278,7 @@ function AppearancePanel() {
                 selected ? "border-accent ring-1 ring-accent" : "border-border hover:border-fg-muted/50",
               )}
             >
-              <div className="flex h-24 border-b border-border">
+              <div className="flex h-24 overflow-hidden border-b border-border">
                 {t.value === "system" ? (
                   <>
                     <ThemePreview light={false} half />
@@ -288,7 +288,7 @@ function AppearancePanel() {
                   <ThemePreview light={t.value === "light"} />
                 )}
               </div>
-              <div className="flex items-start gap-2.5 bg-surface px-3 py-2.5">
+              <div className="relative flex items-start gap-2.5 bg-surface px-3 py-2.5">
                 <Icon className={cn("mt-0.5 size-4 shrink-0", selected ? "text-accent" : "text-fg-muted")} />
                 <div className="min-w-0 flex-1">
                   <div className="text-[13px] font-medium">{t.label}</div>
