@@ -135,33 +135,22 @@ function Header({ project: p, details }: { project: Project; details: ProjectDet
 
   return (
     <header>
-      <div className="flex items-start gap-6">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xl leading-snug font-semibold tracking-tight select-text">{p.title}</h1>
-          <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-fg-muted tabular-nums">
-            <Flag code={p.client_country_flag} />
-            {[p.client_country, `posted ${longAge(postedAt(p), now)}`].filter(Boolean).join(" · ")}
-          </p>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <Button size="lg" onClick={() => copy("details")} title="Copy title, budget, client, rating, dates and description (C)">
-            {copied === "details" ? <Check className="text-active" /> : <ClipboardList />}
-            {copied === "details" ? "Copied" : "Copy details"}
-            <Kbd>C</Kbd>
-          </Button>
-          <Button size="lg" onClick={() => copy("link")} title="Copy the Freelancer link (L)">
-            {copied === "link" ? <Check className="text-active" /> : <Link2 />}
-            {copied === "link" ? "Copied" : "Copy link"}
-            <Kbd>L</Kbd>
-          </Button>
-          <Button size="lg" variant="accent" onClick={() => void openExternal(p.url)} title="Open on Freelancer in your browser (O)">
-            <ExternalLink />
-            Open on Freelancer
-            <Kbd>O</Kbd>
-          </Button>
-        </div>
+      <div className="flex items-start gap-2">
+        <h1 className="min-w-0 text-xl leading-snug font-semibold tracking-tight select-text">{p.title}</h1>
+        <Button
+          size="icon"
+          className="mt-[-1px] shrink-0"
+          onClick={() => copy("details")}
+          title="Copy project details: title, budget, client, rating, dates, description (C)"
+          aria-label="Copy project details"
+        >
+          {copied === "details" ? <Check className="text-active" /> : <ClipboardList />}
+        </Button>
       </div>
+      <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-fg-muted tabular-nums">
+        <Flag code={p.client_country_flag} />
+        {[p.client_country, `posted ${longAge(postedAt(p), now)}`].filter(Boolean).join(" · ")}
+      </p>
 
       <div className="mt-3 flex items-center gap-2">
         {p.status === "submitted" ? (
@@ -191,6 +180,15 @@ function Header({ project: p, details }: { project: Project; details: ProjectDet
           )
         )}
         {p.status === "submitted" && <span className="text-[12px] text-active">You bid on this project</span>}
+
+        <div className="ml-auto flex items-center gap-2">
+          <Button size="icon" onClick={() => copy("link")} title="Copy link (L)" aria-label="Copy link">
+            {copied === "link" ? <Check className="text-active" /> : <Link2 />}
+          </Button>
+          <Button size="icon" variant="accent" onClick={() => void openExternal(p.url)} title="Open on Freelancer (O)" aria-label="Open on Freelancer">
+            <ExternalLink />
+          </Button>
+        </div>
       </div>
       {error && <p className="mt-2 text-[12px] text-danger select-text">{error}</p>}
     </header>
