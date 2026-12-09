@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from config import settings
-from routes import admin, analytics, auth, bids, live, misc, profile, projects
+from routes import admin, analytics, auth, bids, freelancer, live, misc, profile, projects
 from services import memory_store, store
 
 app = FastAPI(
@@ -30,6 +30,7 @@ app.include_router(bids.router)
 app.include_router(analytics.router)
 app.include_router(profile.router)
 app.include_router(live.router)
+app.include_router(freelancer.router)
 
 
 @app.on_event("startup")

@@ -13,6 +13,7 @@ import { openExternal } from "@/services/windows";
 import { useFind } from "@/stores/find";
 import { useTabs } from "@/stores/tabs";
 import type { Bid, Project, ProjectDetails } from "@/types/project";
+import { ClarificationBoard } from "./ClarificationBoard";
 import { Facts } from "./Facts";
 import { ProposalPanel } from "./ProposalPanel";
 
@@ -81,6 +82,8 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
       <div className="mt-6 text-[14px] leading-relaxed whitespace-pre-wrap text-fg/90 select-text">
         {project.description || <span className="text-fg-muted">No description.</span>}
       </div>
+
+      <ClarificationBoard projectId={project.id} />
 
       <div className="mt-8">
         {data ? (
