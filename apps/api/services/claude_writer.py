@@ -16,7 +16,16 @@ import anthropic
 from services import writer_settings
 from services.ai import AIServiceError
 
-log = logging.getLogger("helm.writer")
+# uvicorn configures this logger, so these lines reach the API log file.
+log = logging.getLogger("uvicorn.error")
+
+# $ per million tokens (input, output) for the cost line in the log.
+_PRICES = {
+    "claude-opus-5-5": (4.0, 20.0),
+    "claude-fable-5-2": (8.0, 40.0),
+    "claude-sonnet-5-5": (2.0, 10.0),
+    "claude-haiku-5-5": (0.10, 0.50),
+}
 
 QUESTION_COUNT = 3
 # Models that support server-side refusal fallbacks ("default" routes by refusal category).
@@ -206,9 +215,13 @@ async def write_bid(project: dict[str, Any], direction: str | None = None) -> tu
         raise AIServiceError("Claude's answer couldn't be read. Try again.", 502) from exc
 
     usage = response.usage
+    cache_read = getattr(usage, "cache_read_input_tokens", 0) or 0
+    cache_write = getattr(usage, "cache_creation_input_tokens", 0) or 0
+    p_in, p_out = _PRICES.get(model, (0.0, 0.0))
+    cost = (usage.input_tokens * p_in + cache_write * p_in * 1.25 + cache_read * p_in * 0.1 + usage.output_tokens * p_out) / 1_000_000
     log.info(
-        "bid written model=%s in=%s cache_read=%s out=%s",
-        response.model, usage.input_tokens, getattr(usage, "cache_read_input_tokens", None), usage.output_tokens,
+        "proposal written: model=%s input=%s cache_write=%s cache_read=%s output=%s cost=$%.4f",
+        response.model, usage.input_tokens, cache_write, cache_read, usage.output_tokens, cost,
     )
     questions = [q.strip() for q in data.get("questions") or [] if isinstance(q, str) and q.strip()]
     try:
