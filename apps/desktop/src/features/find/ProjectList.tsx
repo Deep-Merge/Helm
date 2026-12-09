@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { Flag } from "@/components/shared/Flag";
 import { Button } from "@/components/ui/Button";
 import { useNow } from "@/hooks/useNow";
-import { postedAt, shortAge, shortBudget } from "@/lib/format";
+import { exactTime, postedAt, shortAge, shortBudget } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useFind } from "@/stores/find";
 import { useTabs } from "@/stores/tabs";
@@ -134,6 +134,12 @@ function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
             {inTab && <span className="shrink-0 text-[11px] text-accent">Open in tab</span>}
             {p.status === "ignored" && <span className="shrink-0 text-[11px] text-fg-muted">Ignored</span>}
             <SubmitToggle id={p.id} status={p.status} visible={false} />
+            <span
+              className="shrink-0 text-[12px] whitespace-nowrap text-fg-muted tabular-nums"
+              title={p.freelancer_posted_at ? "Posted on Freelancer" : "First seen by Helm (Freelancer gave no post time)"}
+            >
+              {exactTime(postedAt(p), now)}
+            </span>
             <span
               className={cn("w-9 shrink-0 text-right text-[12px] tabular-nums", recent ? "font-medium text-active" : "text-fg-muted")}
               title={new Date(postedAt(p)).toLocaleString()}

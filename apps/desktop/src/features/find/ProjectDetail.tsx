@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Kbd } from "@/components/ui/Kbd";
 import { projectDetailsText } from "@/lib/copy-details";
 import { useNow } from "@/hooks/useNow";
-import { longAge, postedAt } from "@/lib/format";
+import { exactTime, longAge, postedAt } from "@/lib/format";
 import { errorMessage } from "@/services/api";
 import { getProject, getProjectLive } from "@/services/projects";
 import { openExternal } from "@/services/windows";
@@ -107,16 +107,6 @@ export const COPY_EVENT = "helm:copy";
 function PostedStamp({ p, now }: { p: Project; now: number }) {
   const exact = Boolean(p.freelancer_posted_at);
   const at = new Date(postedAt(p));
-  const day = new Date(now);
-  day.setHours(0, 0, 0, 0);
-  const diffDays = Math.round((day.getTime() - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000);
-  const date =
-    diffDays === 0
-      ? "Today"
-      : diffDays === 1
-        ? "Yesterday"
-        : at.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(at.getFullYear() !== day.getFullYear() && { year: "numeric" }) });
-  const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
   const fresh = now - at.getTime() < 3_600_000;
   return (
     <span
@@ -125,7 +115,7 @@ function PostedStamp({ p, now }: { p: Project; now: number }) {
       }`}
       title={exact ? `Posted on Freelancer: ${at.toLocaleString()}` : `Freelancer gave no post time; first seen by Helm: ${at.toLocaleString()}`}
     >
-      {date} {time}
+      {exactTime(postedAt(p), now)}
       {!exact && " (seen)"}
     </span>
   );

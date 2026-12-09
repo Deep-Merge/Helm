@@ -45,3 +45,22 @@ export function shortBudget(p: {
   if (lo != null || hi != null) return `${sign}${n((lo ?? hi)!)}${suffix}`;
   return p.budget_text ?? "";
 }
+
+/** Exact post time: "Today 11:40:15 PM", "Yesterday 9:02:44 AM", "Dec 5, 3:18:07 PM". */
+export function exactTime(iso: string, now: number): string {
+  const at = new Date(iso);
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const days = Math.round((today.getTime() - new Date(iso).setHours(0, 0, 0, 0)) / 86_400_000);
+  const date =
+    days === 0
+      ? "Today"
+      : days === 1
+        ? "Yesterday"
+        : at.toLocaleDateString(undefined, {
+            month: "short",
+            day: "numeric",
+            ...(at.getFullYear() !== today.getFullYear() && { year: "numeric" }),
+          }) + ",";
+  return `${date} ${at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" })}`;
+}
