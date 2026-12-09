@@ -181,7 +181,12 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
                 className="w-16 tabular-nums"
               />
             </label>
-            <span className="text-[12px] text-fg-muted tabular-nums">{draft.text.length.toLocaleString()} characters</span>
+            <span
+              className={cn("text-[12px] tabular-nums", draft.text.length > 1300 ? "text-danger" : "text-fg-muted")}
+              title="Proposals are kept under 1,300 characters"
+            >
+              {draft.text.length.toLocaleString()} / 1,300 characters
+            </span>
             <CopyButton text={draft.text} label="Copy proposal" shortcut="B" flash={flash === "proposal"} variant="primary" className="ml-auto" />
           </div>
 

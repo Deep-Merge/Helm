@@ -30,6 +30,8 @@ _PRICES = {
 }
 
 QUESTION_COUNT = 3
+# Hard ceiling for the proposal text; the prompt aims well below it.
+MAX_PROPOSAL_CHARS = 1300
 # Models that support server-side refusal fallbacks ("default" routes by refusal category).
 _FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2"}
 
@@ -66,6 +68,9 @@ The client's own application instructions come first, above everything else incl
 
 Language: write the proposal and the questions in the language the client wrote the post in. A post in Spanish gets a Spanish proposal, Portuguese gets Portuguese, and so on; follow the client's language even when the freelancer's rules are written in English (keep their tone, structure and length, translated naturally, not word for word). If the post mixes languages, use the main one. The internal fields (fit_summary, fit_strengths, risk_notes) are always in English.
 
+Length: the whole proposal must be under {max_chars} characters, counting spaces and line breaks. Aim for 800-1,150 so it is never cut. Short and sharp beats complete.
+Style: simple, premium and confident, like a senior engineer typing a real note, not a template. Clean structure in 3-4 short paragraphs: a sharp opening about their goal, how you'd do it, one line on your relevant experience, a brief close. Plain words, no filler, nothing that reads as AI-generated.
+
 Apart from that, the freelancer's own rules below are the authority on tone, length, structure and wording. Follow them exactly, and where they conflict with anything else here except the client's application instructions, the freelancer's rules win.
 
 <proposal_rules>
@@ -82,7 +87,7 @@ Price (bid_amount): the freelancer is building their reputation on Freelancer.co
 Delivery (delivery_days): the freelancer builds with Claude and AI-assisted tooling, so they deliver noticeably faster than a typical freelancer. Estimate about two-thirds of what a conventional developer would quote, while still allowing for testing, deployment and one revision round. Small fixes take a day or two; real products take a couple of weeks, not months.
 Fit (fit_score, fit_summary, fit_strengths, risk_notes): judge as a senior software engineer deciding where to spend their bidding time. Weigh: how closely the work matches the freelancer's skills and portfolio; whether it's technically feasible; how clear the scope is; the client's signals (rating, reviews, country, how they write); and the competition (number of bids). Score 80-100: strong fit, bid now. 60-79: good fit, worth a bid. 40-59: weak fit or a real risk, bid only if quiet. 0-39: skip (outside the freelancer's skills, unclear or suspicious). Be honest and calibrated; most projects are not 90+. Ignore the budget completely: clients often set it loosely and the freelancer settles price in chat, so a low or odd budget never lowers the score and is never named in fit_summary, fit_strengths or risk_notes. Building or developing software, programs, apps and scripts, and debugging or fixing errors in existing code, are core work: judge them on the stack and scope, not as outside the freelancer's skills. Non-software work (data entry, research, writing, design-only) scores low unless the rules say the freelancer does it.
 Clarification board: if other freelancers' questions and the client's answers are included, use what the client said and don't ask questions that were already answered.
-Never invent facts about the client, and never state personal facts about the freelancer (location, years of experience, team size, education, past clients) or claim experience that isn't in the rules or the portfolio."""
+Never invent facts about the client, and never state personal facts about the freelancer (location, years of experience, team size, education, past clients) or claim experience that isn't in the rules or the portfolio. You only see the post text, so never claim to have opened attachments, files, links or videos."""
 
 
 def _portfolio_block(items: list[dict[str, Any]]) -> str:
@@ -100,16 +105,17 @@ def _portfolio_block(items: list[dict[str, Any]]) -> str:
         lines.append("\n".join(parts))
     return (
         "<portfolio>\n"
-        "The freelancer's real past projects. Use them as concrete, specific evidence, never as generic claims.\n"
-        "- Normal bids: when one project genuinely matches this job, mention it by name in one or two sentences that say "
-        "what was built, the business problem it solved, and the part most relevant to this client (a feature, an integration, "
-        "a workflow). It should read like real work the freelancer did, not a slogan. At most one; if none fits, mention none. "
-        "Include its link only if the rules ask for links.\n"
+        "The freelancer's real past projects. They are the evidence behind what the freelancer can honestly claim.\n"
+        "- Normal bids (the client did NOT ask to see past work): do not name any project and give no links. Instead, say "
+        "in one plain sentence that the freelancer has real, hands-on experience with exactly what this job needs - the "
+        "type of system or the stack (for example: \"I've built several inventory sync and order automation tools in Node "
+        "and Python, so this is familiar ground.\"). Keep it grounded in the projects below, never a slogan, and leave "
+        "portfolio_used empty.\n"
         "- When the client asks to see past work (portfolio, examples, samples, similar projects, links, previous work): share "
         "the 2-3 most relevant projects as a short list. For each: the name, what was built and why (the client's problem it "
         "solved), the stack that matters for this job, and its link when it has one. One or two sentences each, professional "
-        "and specific. Include the links here even if the rules don't ask for them, and let the proposal run longer than "
-        "usual for this list.\n"
+        "and specific. Include the links here even if the rules don't ask for them. Keep the rest of the proposal "
+        "short so the whole thing still fits the character limit.\n"
         "- Use only the details written below. Never add metrics, clients, users, results or features that aren't here.\n\n"
         + "\n\n".join(lines)
         + "\n</portfolio>"
@@ -119,6 +125,7 @@ def _portfolio_block(items: list[dict[str, Any]]) -> str:
 def system_prompt(cfg: dict[str, Any]) -> str:
     return _TASK.format(
         count=QUESTION_COUNT,
+        max_chars=f"{MAX_PROPOSAL_CHARS:,}",
         proposal_rules=cfg["proposal_rules"],
         question_rules=cfg["question_rules"],
         portfolio=_portfolio_block(cfg["portfolio"]),
@@ -350,7 +357,7 @@ async def write_bid(project: dict[str, Any], direction: str | None = None) -> tu
     keyword = client_keyword(project.get("description") or "")
     amount = _fit_budget(amount, project)
     return {
-        "proposal": _ensure_keyword((data.get("proposal") or "").strip(), keyword),
+        "proposal": _cap_length(_ensure_keyword((data.get("proposal") or "").strip(), keyword)),
         "client_keyword": keyword[0] if keyword else None,
         "questions": questions[:QUESTION_COUNT],
         "bid_amount": amount,
@@ -361,6 +368,24 @@ async def write_bid(project: dict[str, Any], direction: str | None = None) -> tu
         "risk_notes": (data.get("risk_notes") or "").strip() or None,
         "portfolio_used": data.get("portfolio_used") or None,
     }, response.model
+
+
+def _cap_length(text: str, limit: int = MAX_PROPOSAL_CHARS) -> str:
+    """Enforce the character limit if the model still runs over: drop whole sentences
+    from the end of the body and keep a short sign-off line such as "Thanks"."""
+    if len(text) <= limit:
+        return text
+    body, sep, tail = text.rstrip().rpartition("\n")
+    if not sep or len(tail.strip()) > 40:
+        body, tail = text.rstrip(), ""
+    tail_part = f"\n\n{tail.strip()}" if tail.strip() else ""
+    budget = limit - len(tail_part)
+    pieces = re.split(r"(?<=[.!?])(\s+)", body.rstrip())
+    while pieces and len("".join(pieces).rstrip()) > budget:
+        pieces.pop()
+    kept = "".join(pieces).rstrip() or body[:budget].rsplit(" ", 1)[0].rstrip()
+    log.info("proposal trimmed from %d to %d characters", len(text), len(kept) + len(tail_part))
+    return kept + tail_part
 
 
 def _clamp_score(value: Any) -> int | None:

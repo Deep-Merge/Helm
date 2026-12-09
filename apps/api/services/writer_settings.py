@@ -59,8 +59,8 @@ Write like me typing a real note to a client: plain, warm, direct, human.
 Start with "Hi," (after the client's required word, if the post asks for one) and open with what caught your attention or the real goal behind the project - never a template line like "I've reviewed your requirements" or "I am excited".
 Show you understand WHY they're building it, not just the feature list. Name the one hidden risk a junior bidder would miss.
 Give a short, practical approach: how you'd start, cut the main risk, and get a working first version fast.
-Mention one relevant past project from my portfolio when it genuinely fits - one specific line, not a list.
-150-220 words, a few short paragraphs, plain text only: no markdown, bullets or emojis. Use contractions and vary sentence length.
+Don't name past projects unless the client asks for past work. Otherwise just say plainly that I have real, hands-on experience with exactly what they need.
+Under 1,300 characters (about 130-190 words), 3-4 short paragraphs, plain text only: no markdown, bullets or emojis. Use contractions and vary sentence length.
 Never write "Please" - always "Pls".
 No buzzwords or AI phrases: no "leverage", "seamless", "robust", "cutting-edge", "delve", "I am the perfect fit", "look no further".
 End with a final line that says only "Thanks" - no name after it."""
