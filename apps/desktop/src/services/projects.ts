@@ -195,3 +195,8 @@ export function savePreset(name: string, f: FindFilters): Promise<void> {
 export async function deletePreset(id: string): Promise<void> {
   await api(`/filters/${id}`, { method: "DELETE" });
 }
+
+/** Moves every project in the New tab to Seen. */
+export function markAllSeen(): Promise<{ moved: number }> {
+  return api("/projects/mark-all-seen", { method: "POST" });
+}

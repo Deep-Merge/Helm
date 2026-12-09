@@ -453,3 +453,13 @@ def _add_matching(summary: dict[str, Any], backend, user_id: str, days: int, tz:
     for h in summary["hourly"]:
         h["matching"] = by_hour[h["hour"]]
     summary["totals"].update(matching=found, matching_today=today_n, submitted_of_matching=submitted)
+
+
+def mark_all_new_as_seen(user_id: str, *, persistent: bool = False) -> int:
+    """Every project still "new" becomes "viewed" (Seen). Submitted and ignored ones are untouched."""
+    from datetime import datetime, timedelta, timezone
+
+    backend = _backend(persistent)
+    if not hasattr(backend, "mark_old_new_as_seen"):
+        return 0
+    return backend.mark_old_new_as_seen(user_id, (datetime.now(timezone.utc) + timedelta(days=1)).isoformat())

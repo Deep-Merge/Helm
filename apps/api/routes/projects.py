@@ -473,6 +473,13 @@ async def delete_projects_in_range(
     return {"deleted": deleted}
 
 
+@router.post("/mark-all-seen")
+async def mark_all_seen(auth: AuthContext = Depends(get_auth)):
+    """Move every project in the New tab to Seen."""
+    moved = store.mark_all_new_as_seen(auth.user_id, persistent=auth.persistent)
+    return {"moved": moved}
+
+
 @router.post("/cleanup")
 async def cleanup_old_projects(
     days: int = Query(10, ge=1, le=365),

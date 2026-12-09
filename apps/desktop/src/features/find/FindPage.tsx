@@ -1,11 +1,12 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { CheckCircle2, List, Loader2, MessagesSquare, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { CheckCheck, CheckCircle2, List, Loader2, MessagesSquare, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Segmented } from "@/components/ui/Segmented";
 import { Select } from "@/components/ui/Select";
 import { projectDetailsText } from "@/lib/copy-details";
 import { cn } from "@/lib/utils";
+import { markAllSeen } from "@/services/projects";
 import { openExternal } from "@/services/windows";
 import { bucketOf, useFind } from "@/stores/find";
 import { useProposals } from "@/stores/proposals";
@@ -244,6 +245,7 @@ function ListView() {
               </span>
             </button>
           ))}
+          {pipeline === "new" && <MarkAllSeen count={counts.new} />}
         </div>
       </div>
 
@@ -343,4 +345,59 @@ function useKeyboard() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+}
+
+/** "Mark all as seen" on the New tab: first click asks, second click moves every New project to Seen. */
+function MarkAllSeen({ count }: { count: number }) {
+  const refresh = useFind((s) => s.refresh);
+  const [step, setStep] = useState<"idle" | "confirm" | "busy" | "done">("idle");
+  const [moved, setMoved] = useState(0);
+
+  useEffect(() => {
+    if (step !== "confirm" && step !== "done") return;
+    const t = window.setTimeout(() => setStep("idle"), step === "confirm" ? 4000 : 2500);
+    return () => window.clearTimeout(t);
+  }, [step]);
+
+  const run = async () => {
+    setStep("busy");
+    try {
+      const r = await markAllSeen();
+      setMoved(r.moved);
+      await refresh();
+      setStep("done");
+    } catch {
+      setStep("idle");
+    }
+  };
+
+  if (step === "done") {
+    return (
+      <span className="ml-auto flex h-7 items-center gap-1.5 px-2 text-[12px] text-active">
+        <CheckCheck className="size-3.5" />
+        {moved.toLocaleString("en-US")} moved to Seen
+      </span>
+    );
+  }
+  if (count === 0) return null;
+  if (step === "confirm" || step === "busy") {
+    return (
+      <div className="ml-auto flex items-center gap-1.5">
+        <span className="text-[12px] text-fg-muted">Move all {count.toLocaleString("en-US")} to Seen?</span>
+        <Button size="sm" variant="accent" onClick={() => void run()} disabled={step === "busy"}>
+          {step === "busy" ? <Loader2 className="animate-spin" /> : <CheckCheck />}
+          Yes, mark seen
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setStep("idle")} disabled={step === "busy"}>
+          Cancel
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setStep("confirm")} title="Move every New project to Seen">
+      <CheckCheck />
+      Mark all as seen
+    </Button>
+  );
 }
