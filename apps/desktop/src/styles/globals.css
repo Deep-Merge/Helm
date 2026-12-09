@@ -59,13 +59,26 @@ html.light {
   --color-canvas: #f7f7f8;
   --color-surface: #ffffff;
   --color-elevated: #efeff2;
-  --color-border: #e1e1e6;
-  --color-fg: #18181b;
-  --color-fg-muted: #6b6b76;
+  --color-border: #d6d6dc;
+  --color-fg: #0b0b0e;
+  --color-fg-muted: #4a4a53;
   --color-accent: #6a58e0;
   --color-active: #0f8a62;
   --color-danger: #d1343e;
   --color-warning: #b26a12;
+}
+
+/* Text a touch heavier in daylight: thin dark-on-white text reads faint on Windows. */
+html.light body {
+  font-weight: 450;
+}
+
+/* Faded (already seen) list rows stay readable on white. */
+html.light .opacity-55 {
+  opacity: 0.78;
+}
+html.light .opacity-40 {
+  opacity: 0.6;
 }
 
 html:not(.light) {
