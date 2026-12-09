@@ -1205,6 +1205,20 @@ def list_project_skills(user_id: str) -> list[dict[str, Any]]:
     return [{"skill": row["skill"], "count": row["count"]} for row in rows]
 
 
+def list_project_countries(user_id: str) -> list[dict[str, Any]]:
+    rows = fetch_all(
+        """
+        SELECT client_country AS country, count(*)::int AS count
+        FROM projects
+        WHERE user_id = %s AND COALESCE(client_country, '') <> ''
+        GROUP BY client_country
+        ORDER BY count(*) DESC
+        """,
+        (user_id,),
+    )
+    return [{"country": r["country"], "count": r["count"]} for r in rows]
+
+
 def rebuild_user_project_skills(user_id: str) -> int:
     with get_cursor() as cur:
         cur.execute("DELETE FROM user_project_skills WHERE user_id = %s", (user_id,))

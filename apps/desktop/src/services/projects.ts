@@ -1,3 +1,4 @@
+import type { Suggestion } from "@/components/ui/TagInput";
 import { api } from "@/services/api";
 import type { Bid, FindFilters, FindPage, Pipeline, Project, ProjectDetails } from "@/types/project";
 
@@ -199,4 +200,71 @@ export async function deletePreset(id: string): Promise<void> {
 /** Moves every project in the New tab to Seen. */
 export function markAllSeen(): Promise<{ moved: number }> {
   return api("/projects/mark-all-seen", { method: "POST" });
+}
+
+// ---- Suggestions for the skill and country fields ----------------------------
+
+
+let skillCache: Promise<Suggestion[]> | null = null;
+let countryCache: Promise<Suggestion[]> | null = null;
+
+/** Every skill seen on stored projects, with how many projects had it. */
+export function skillSuggestions(): Promise<Suggestion[]> {
+  skillCache ??= api<{ skills: { skill: string; count: number }[] }>("/projects/skills")
+    .then((r) => r.skills.map((s) => ({ value: s.skill, count: s.count })))
+    .catch((e) => {
+      skillCache = null;
+      throw e;
+    });
+  return skillCache;
+}
+
+/** Region codes that aren't countries. */
+const NOT_COUNTRIES = new Set(["AC", "CP", "CQ", "DG", "EA", "IC", "TA", "EU", "EZ", "UN", "QO", "XA", "XB", "ZZ", "AA", "QM", "QN", "QP", "QQ", "QR", "QS", "QT", "QU", "QV", "QW", "QX", "QY", "QZ"]);
+
+function worldCountries(): string[] {
+  const names = new Intl.DisplayNames(["en"], { type: "region", fallback: "code" });
+  const out = new Set<string>();
+  const A = "A".charCodeAt(0);
+  for (let i = 0; i < 26; i++) {
+    for (let j = 0; j < 26; j++) {
+      const code = String.fromCharCode(A + i, A + j);
+      if (NOT_COUNTRIES.has(code)) continue;
+      const name = names.of(code);
+      if (name && name !== code) out.add(name);
+    }
+  }
+  return [...out];
+}
+
+/** Countries clients come from (with project counts), plus every other country by name. */
+export function countrySuggestions(): Promise<Suggestion[]> {
+  countryCache ??= api<{ countries: { country: string; count: number }[] }>("/projects/countries")
+    .then((r) => {
+      const seen = new Map(r.countries.map((c) => [c.country.toLowerCase(), c] as const));
+      const list: Suggestion[] = r.countries.map((c) => ({ value: c.country, count: c.count }));
+      for (const name of worldCountries()) if (!seen.has(name.toLowerCase())) list.push({ value: name });
+      return list;
+    })
+    .catch((e) => {
+      countryCache = null;
+      throw e;
+    });
+  return countryCache;
+}
+
+/** Saves new settings into an existing preset (keeps its name). */
+export function updatePreset(name: string, f: FindFilters): Promise<void> {
+  return replacePreset(name, f);
+}
+
+/** Gives a preset a new name, keeping its settings. */
+export async function renamePreset(preset: Preset, name: string): Promise<void> {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed === CURRENT) throw new Error("Choose another name.");
+  if (trimmed === preset.name) return;
+  const saved = await listSaved();
+  if (saved.some((s) => s.name === trimmed)) throw new Error(`There's already a preset called "${trimmed}".`);
+  await api("/filters", { method: "POST", json: toSaved(trimmed, preset.filters) });
+  await api(`/filters/${preset.id}`, { method: "DELETE" });
 }

@@ -261,6 +261,11 @@ async def list_project_skills(auth: AuthContext = Depends(get_auth)):
     return {"skills": store.list_project_skills(auth.user_id, persistent=auth.persistent)}
 
 
+@router.get("/countries")
+async def list_project_countries(auth: AuthContext = Depends(get_auth)):
+    return {"countries": store.list_project_countries(auth.user_id, persistent=auth.persistent)}
+
+
 @router.get("/submitted")
 async def list_submitted(
     days: int | None = Query(None, ge=1, le=365),

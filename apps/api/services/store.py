@@ -234,6 +234,13 @@ def get_analytics_skills(user_id: str, *, persistent: bool = False):
     return _backend(persistent).get_analytics_skills(user_id)
 
 
+def list_project_countries(user_id: str, *, persistent: bool = False):
+    backend = _backend(persistent)
+    if not hasattr(backend, "list_project_countries"):
+        return []
+    return backend.list_project_countries(user_id)
+
+
 def list_project_skills(user_id: str, *, persistent: bool = False):
     return _backend(persistent).list_project_skills(user_id)
 
