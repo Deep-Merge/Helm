@@ -75,12 +75,14 @@ export function FreelancerLoginPanel({ ready }: { ready: boolean }) {
           )}
         </span>
       </PanelRow>
-      <PanelRow
-        label="Login value"
-        help="In Chrome on any Freelancer project: F12 → Network → filter comment_feeds → Request Headers → copy the freelancer-auth-v2 value."
-      >
+      <div className="border-t border-border px-5 py-4">
+        <div className="text-[13px] font-medium">Login value</div>
+        <div className="mt-0.5 text-[13px] leading-relaxed text-fg-muted">
+          In Chrome on any Freelancer project: F12 → Network → filter <Code>comment_feeds</Code> → Request Headers → copy the{" "}
+          <Code>freelancer-auth-v2</Code> value.
+        </div>
         <form
-          className="flex items-center gap-2"
+          className="mt-3 flex items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             void save();
@@ -93,7 +95,7 @@ export function FreelancerLoginPanel({ ready }: { ready: boolean }) {
             placeholder={login?.connected ? "Paste a new value to replace it" : "12345678;AbCd…="}
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            className="w-72"
+            className="min-w-0 flex-1"
           />
           <Button size="sm" type="submit" disabled={busy || !value.trim()}>
             {busy ? <Loader2 className="animate-spin" /> : <Check />}
@@ -105,8 +107,12 @@ export function FreelancerLoginPanel({ ready }: { ready: boolean }) {
             </Button>
           )}
         </form>
-      </PanelRow>
+      </div>
       {error && <p className="border-t border-border px-5 py-3 text-[12px] text-danger select-text">{error}</p>}
     </Panel>
   );
+}
+
+function Code({ children }: { children: string }) {
+  return <code className="rounded-sm border border-border bg-canvas px-1 py-px font-mono text-[12px] text-fg/85 select-text">{children}</code>;
 }

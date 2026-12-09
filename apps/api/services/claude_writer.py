@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from typing import Any
 
 import anthropic
@@ -262,6 +263,7 @@ async def write_bid(project: dict[str, Any], direction: str | None = None) -> tu
         "output_config": {"effort": cfg["effort"], "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
     }
     client = _client(key)
+    started = time.monotonic()
     try:
         if model in _FALLBACK_MODELS:
             response = await client.beta.messages.create(
@@ -290,8 +292,8 @@ async def write_bid(project: dict[str, Any], direction: str | None = None) -> tu
     p_in, p_out = _PRICES.get(model, (0.0, 0.0))
     cost = (usage.input_tokens * p_in + cache_write * p_in * 1.25 + cache_read * p_in * 0.1 + usage.output_tokens * p_out) / 1_000_000
     log.info(
-        "proposal written: model=%s input=%s cache_write=%s cache_read=%s output=%s cost=$%.4f",
-        response.model, usage.input_tokens, cache_write, cache_read, usage.output_tokens, cost,
+        "proposal written in %.1fs: model=%s input=%s cache_write=%s cache_read=%s output=%s cost=$%.4f",
+        time.monotonic() - started, response.model, usage.input_tokens, cache_write, cache_read, usage.output_tokens, cost,
     )
     questions = [q.strip() for q in data.get("questions") or [] if isinstance(q, str) and q.strip()]
     try:
