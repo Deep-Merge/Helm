@@ -53,7 +53,8 @@ DEFAULT_MODEL = "claude-opus-5-5"
 EFFORTS = ("low", "medium", "high")
 DEFAULT_EFFORT = "medium"
 
-DEFAULT_PROPOSAL_RULES = """I'm a senior Australian full-stack engineer (React, Next.js, Node, Python, AI integrations) who builds fast with AI-assisted tooling.
+DEFAULT_PROPOSAL_RULES = """I'm a senior Australian full-stack software engineer (React, Next.js, Node, Python, PHP/Laravel, C#/.NET, AI integrations) who builds fast with AI-assisted tooling.
+Good fits for me: developing web apps, desktop programs and backend software, APIs and integrations, automation, and debugging or fixing errors in existing code.
 Write like me typing a real note to a client: plain, warm, direct, human.
 Start with "Hi," (after the client's required word, if the post asks for one) and open with what caught your attention or the real goal behind the project - never a template line like "I've reviewed your requirements" or "I am excited".
 Show you understand WHY they're building it, not just the feature list. Name the one hidden risk a junior bidder would miss.
