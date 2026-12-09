@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Main window: custom title bar controls and opening Freelancer links in the default browser. The log folder is opened by a Rust command, not from the webview.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging",
+    "opener:allow-open-url",
+    "notification:default",
+    "clipboard-manager:allow-write-text"
+  ]
+}

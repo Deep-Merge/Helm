@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from config import settings
-from routes import admin, analytics, auth, bids, misc, profile, projects
+from routes import admin, analytics, auth, bids, live, misc, profile, projects
 from services import memory_store, store
 
 app = FastAPI(
@@ -29,6 +29,7 @@ app.include_router(projects.router)
 app.include_router(bids.router)
 app.include_router(analytics.router)
 app.include_router(profile.router)
+app.include_router(live.router)
 
 
 @app.on_event("startup")
@@ -52,9 +53,22 @@ async def load_local_data():
             hash_password(settings.admin_password),
         )
 
+    if settings.discover_poll_sec > 0 and settings.postgres_configured:
+        from auth import resolve_desktop_user_id
+        from services import live_poller
+
+        user_id = resolve_desktop_user_id()
+        if user_id:
+            live_poller.poller = live_poller.LivePoller(user_id, settings.discover_poll_sec)
+            live_poller.poller.start()
+
 
 @app.on_event("shutdown")
 async def shutdown():
+    from services import live_poller
+
+    if live_poller.poller:
+        await live_poller.poller.stop()
     if settings.postgres_configured:
         from services import postgres_db
 

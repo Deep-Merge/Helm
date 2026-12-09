@@ -1,0 +1,214 @@
+import { create } from "zustand";
+import { errorMessage } from "@/services/api";
+import { connectLive } from "@/services/live";
+import { notifyNewProjects } from "@/services/notify";
+import { listFind, loadSavedFilters, saveFilters, setProjectStatus } from "@/services/projects";
+import { EMPTY_FILTERS, type FindFilters, type LiveStatus, type Pipeline, type Project } from "@/types/project";
+
+type Counts = Record<Pipeline, number>;
+type Bucket = Exclude<Pipeline, "all">;
+
+/** Which list bucket a status belongs to (same rule as the API's pipeline filter). */
+export function bucketOf(status: string): Bucket {
+  if (status === "new") return "new";
+  if (status === "submitted" || status === "won" || status === "lost") return "submitted";
+  return "seen";
+}
+
+const ZERO: Counts = { all: 0, new: 0, seen: 0, submitted: 0 };
+
+interface FindStore {
+  filters: FindFilters;
+  pipeline: Pipeline;
+  projects: Project[];
+  counts: Counts;
+  total: number;
+  page: number;
+  totalPages: number;
+  loading: boolean;
+  loadingMore: boolean;
+  error: string | null;
+  selectedId: string | null;
+  /** Projects that arrived live since they were last looked at (highlighted). */
+  fresh: Set<string>;
+  live: LiveStatus | null;
+  liveConnected: boolean;
+
+  init: () => void;
+  refresh: () => Promise<void>;
+  loadMore: () => Promise<void>;
+  setPipeline: (p: Pipeline) => void;
+  applyFilters: (f: FindFilters) => Promise<void>;
+  select: (id: string | null) => void;
+  setStatus: (id: string, status: "viewed" | "submitted" | "ignored") => Promise<void>;
+}
+
+let started = false;
+let inFlight: Promise<void> | null = null;
+let again = false;
+
+export const useFind = create<FindStore>((set, get) => {
+  /** Applies a status change to the list and counts locally, before any refetch. */
+  const applyLocalStatus = (id: string, status: string) => {
+    const { projects, counts } = get();
+    const before = projects.find((p) => p.id === id);
+    if (!before || before.status === status) return;
+    const from = bucketOf(before.status);
+    const to = bucketOf(status);
+    const next = { ...counts };
+    if (from !== to) {
+      next[from] = Math.max(0, next[from] - 1);
+      next[to] += 1;
+    }
+    set({ projects: projects.map((p) => (p.id === id ? { ...p, status } : p)), counts: next });
+  };
+
+  const fetchFirstPage = async () => {
+    const { filters, pipeline, selectedId, projects: shown, page: loadedPages } = get();
+    const res = await listFind(filters, pipeline, 1);
+    let projects = res.projects;
+    // Keep what was already loaded below page 1 (new arrivals push items down).
+    if (loadedPages > 1) {
+      const ids = new Set(projects.map((p) => p.id));
+      projects = [...projects, ...shown.filter((p) => !ids.has(p.id))];
+    }
+    // The open project stays in the list even after it leaves this bucket
+    // (e.g. it was new and is now seen), so it doesn't vanish while being read.
+    const open = selectedId ? shown.find((p) => p.id === selectedId) : undefined;
+    if (open && !projects.some((p) => p.id === open.id)) {
+      const at = shown.indexOf(open);
+      projects = [...projects.slice(0, at), open, ...projects.slice(at)];
+    }
+    set({
+      projects,
+      counts: { ...ZERO, ...res.pipeline_counts },
+      total: res.total,
+      totalPages: res.total_pages,
+      page: Math.max(1, loadedPages),
+      error: null,
+    });
+  };
+
+  const refresh = async (): Promise<void> => {
+    if (inFlight) {
+      again = true; // run once more after the current one, never drop a request
+      return inFlight;
+    }
+    set({ loading: get().projects.length === 0 });
+    inFlight = (async () => {
+      try {
+        do {
+          again = false;
+          await fetchFirstPage();
+        } while (again);
+      } catch (e) {
+        set({ error: errorMessage(e) });
+      } finally {
+        set({ loading: false });
+        inFlight = null;
+      }
+    })();
+    return inFlight;
+  };
+
+  return {
+    filters: EMPTY_FILTERS,
+    pipeline: "new",
+    projects: [],
+    counts: ZERO,
+    total: 0,
+    page: 1,
+    totalPages: 1,
+    loading: true,
+    loadingMore: false,
+    error: null,
+    selectedId: null,
+    fresh: new Set(),
+    live: null,
+    liveConnected: false,
+
+    init: () => {
+      if (started) return;
+      started = true;
+      void (async () => {
+        try {
+          const saved = await loadSavedFilters();
+          if (saved) set({ filters: saved });
+        } catch {
+          /* first run: no saved filters yet */
+        }
+        await refresh();
+      })();
+      connectLive({
+        onConnected: (liveConnected) => set({ liveConnected }),
+        onStatus: (live) => set({ live }),
+        onProjects: (p) => {
+          if (p.matching.length > 0) {
+            const fresh = new Set(get().fresh);
+            for (const m of p.matching) fresh.add(m.id);
+            set({ fresh });
+            void notifyNewProjects(p.matching);
+          }
+          void refresh();
+        },
+      });
+    },
+
+    refresh,
+
+    loadMore: async () => {
+      const { page, totalPages, filters, pipeline, loadingMore } = get();
+      if (loadingMore || page >= totalPages) return;
+      set({ loadingMore: true });
+      try {
+        const res = await listFind(filters, pipeline, page + 1);
+        const ids = new Set(get().projects.map((p) => p.id));
+        set({
+          projects: [...get().projects, ...res.projects.filter((p) => !ids.has(p.id))],
+          page: page + 1,
+          totalPages: res.total_pages,
+          error: null,
+        });
+      } catch (e) {
+        set({ error: errorMessage(e) });
+      } finally {
+        set({ loadingMore: false });
+      }
+    },
+
+    setPipeline: (pipeline) => {
+      if (pipeline === get().pipeline) return;
+      set({ pipeline, projects: [], page: 1, selectedId: null, loading: true });
+      void refresh();
+    },
+
+    applyFilters: async (filters) => {
+      set({ filters, projects: [], page: 1, selectedId: null, loading: true });
+      await Promise.all([refresh(), saveFilters(filters).catch(() => undefined)]);
+    },
+
+    select: (id) => {
+      set({ selectedId: id });
+      if (!id) return;
+      if (get().fresh.has(id)) {
+        const fresh = new Set(get().fresh);
+        fresh.delete(id);
+        set({ fresh });
+      }
+      // The detail pane loads the project, which marks a new one seen on the server.
+      if (get().projects.find((p) => p.id === id)?.status === "new") applyLocalStatus(id, "viewed");
+    },
+
+    setStatus: async (id, status) => {
+      const previous = get().projects.find((p) => p.id === id)?.status;
+      applyLocalStatus(id, status);
+      try {
+        const { project } = await setProjectStatus(id, status);
+        set({ projects: get().projects.map((p) => (p.id === id ? { ...p, ...project } : p)) });
+      } catch (e) {
+        if (previous) applyLocalStatus(id, previous);
+        throw e;
+      }
+    },
+  };
+});

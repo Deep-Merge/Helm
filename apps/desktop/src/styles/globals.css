@@ -1,0 +1,128 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/*
+ * Helm design tokens (shared with Poise).
+ * Dark-first. Every color used in the UI must come from here.
+ */
+@theme {
+  --color-canvas: #09090b;
+  --color-surface: #141417;
+  --color-elevated: #222226;
+  --color-border: #34343a;
+  --color-fg: #f4f4f5;
+  --color-fg-muted: #a1a1aa;
+  --color-accent: #a89cf5;
+  --color-active: #45c99a;
+  --color-danger: #f0717a;
+  --color-warning: #e8b45a;
+  /* Windows' own close-button red, for the custom title bar. */
+  --color-close: #c42b1c;
+
+  --font-sans: "Inter Variable", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --duration-slow: 220ms;
+
+  /* Dropdown lists open with a short fade and slide from their trigger. */
+  --animate-select-down: select-down var(--duration-base) var(--ease-standard);
+  --animate-select-up: select-up var(--duration-base) var(--ease-standard);
+  /* A quick reply arrives: the same short slide, a little slower so it's noticed. */
+  --animate-quick-in: select-down var(--duration-slow) var(--ease-standard);
+
+  @keyframes select-down {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+  }
+  @keyframes select-up {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.98);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-select-down,
+  .animate-select-up,
+  .animate-quick-in {
+    animation: none;
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-canvas);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  /* The overlay window is transparent; its panel sets its own alpha background. */
+  html.overlay body {
+    background: transparent;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  /*
+   * Scrollbars: a slim pill on a clear track, no arrows. Faint at rest,
+   * clearer while the area is hovered, brighter on the thumb, accent while
+   * dragged. (Don't set `scrollbar-color`/`scrollbar-width`: Chromium then
+   * ignores these rules.)
+   */
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-button {
+    display: none;
+  }
+  ::-webkit-scrollbar-thumb {
+    min-height: 40px;
+    border: 4px solid transparent;
+    border-radius: 9999px;
+    background-clip: padding-box;
+    background-color: color-mix(in srgb, var(--color-fg-muted) 18%, transparent);
+  }
+  :hover::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--color-fg-muted) 32%, transparent);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    border-width: 3px;
+    background-color: color-mix(in srgb, var(--color-fg-muted) 55%, transparent);
+  }
+  ::-webkit-scrollbar-thumb:active {
+    border-width: 3px;
+    background-color: color-mix(in srgb, var(--color-accent) 75%, transparent);
+  }
+}

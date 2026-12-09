@@ -79,7 +79,7 @@ function Start-Api {
     $python = Get-PythonExe
     Write-Log "Starting API on http://127.0.0.1:$ApiPort ..."
     return Start-Process -FilePath $python `
-        -ArgumentList @("-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", "$ApiPort") `
+        -ArgumentList @("serve.py", "--host", "127.0.0.1", "--port", "$ApiPort") `
         -WorkingDirectory $apiDir -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput (Join-Path $logDir "api.out.log") `
         -RedirectStandardError (Join-Path $logDir "api.err.log")

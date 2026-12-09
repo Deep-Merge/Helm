@@ -29,7 +29,9 @@ if (Test-PortInUse 8000) {
     Write-Host "Port 8000 already in use. API looks already running." -ForegroundColor Yellow
 } else {
     Write-Host "Starting API on http://127.0.0.1:8000 ..." -ForegroundColor Cyan
-    $apiProc = Start-Process -FilePath "py" -ArgumentList @("-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8000") -WorkingDirectory $apiDir -WindowStyle Hidden -PassThru
+    # serve.py runs uvicorn on the selector event loop; the default Windows loop
+    # stops accepting connections after a single failed accept (WinError 64).
+    $apiProc = Start-Process -FilePath "py" -ArgumentList @("serve.py", "--host", "127.0.0.1", "--port", "8000") -WorkingDirectory $apiDir -WindowStyle Hidden -PassThru
 }
 
 if (Test-PortInUse 3001) {

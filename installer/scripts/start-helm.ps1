@@ -38,9 +38,9 @@ if (Test-PortInUse 8000) {
 } else {
     Write-Host "Starting API on http://127.0.0.1:8000 ..." -ForegroundColor Cyan
     $apiArgs = if ($python -eq "py") {
-        @("-3", "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8000")
+        @("-3", "serve.py", "--host", "127.0.0.1", "--port", "8000")
     } else {
-        @("-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8000")
+        @("serve.py", "--host", "127.0.0.1", "--port", "8000")
     }
     $apiProc = Start-Process -FilePath $python -ArgumentList $apiArgs `
         -WorkingDirectory $apiDir -WindowStyle Hidden -PassThru

@@ -1,0 +1,92 @@
+export interface Project {
+  id: string;
+  freelancer_project_id: string;
+  url: string;
+  title: string;
+  description: string;
+  budget_text: string | null;
+  budget_min?: number | null;
+  budget_max?: number | null;
+  budget_type?: "fixed" | "hourly" | "unknown";
+  client_country?: string | null;
+  client_country_flag?: string | null;
+  client_location?: string | null;
+  client_rating?: number | null;
+  client_review_count?: number | null;
+  bid_count?: number | null;
+  bid_avg?: number | null;
+  bid_currency_sign?: string | null;
+  skills: string[];
+  status: string;
+  first_seen_at: string;
+  discovered_at?: string | null;
+  freelancer_posted_at?: string | null;
+  submitted_at: string | null;
+}
+
+export interface Bid {
+  id: string;
+  project_id: string;
+  version: number;
+  proposal_text: string;
+  bid_amount: number | null;
+  delivery_days: number | null;
+  questions: string[];
+  model_used: string | null;
+  created_at: string;
+}
+
+/** Which bucket of projects the list shows. */
+export type Pipeline = "new" | "seen" | "submitted" | "all";
+
+export type SortOrder = "newest" | "price_desc" | "price_asc";
+
+export interface FindFilters {
+  q: string;
+  skills: string[];
+  excludeCountries: string[];
+  budgetType: "any" | "fixed" | "hourly";
+  minBudget: string;
+  maxBudget: string;
+  minHourly: string;
+  maxHourly: string;
+  days: "" | "1" | "3" | "7" | "30";
+  sort: SortOrder;
+}
+
+export const EMPTY_FILTERS: FindFilters = {
+  q: "",
+  skills: [],
+  excludeCountries: [],
+  budgetType: "any",
+  minBudget: "",
+  maxBudget: "",
+  minHourly: "",
+  maxHourly: "",
+  days: "",
+  sort: "newest",
+};
+
+export interface FindPage {
+  projects: Project[];
+  total: number;
+  page: number;
+  total_pages: number;
+  pipeline_counts: Record<Pipeline, number>;
+}
+
+/** Live discovery status from the API's background checker. */
+export interface LiveStatus {
+  running: boolean;
+  interval_sec: number;
+  last_check_at: string | null;
+  last_new_at: string | null;
+  last_error: string | null;
+  paused_until: string | null;
+  checks: number;
+}
+
+export interface LiveProjects {
+  new: number;
+  matching: { id: string; title: string; budget_text: string | null; url: string }[];
+}

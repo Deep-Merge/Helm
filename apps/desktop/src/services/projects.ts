@@ -1,0 +1,133 @@
+import { api } from "@/services/api";
+import type { Bid, FindFilters, FindPage, Pipeline, Project } from "@/types/project";
+
+export const PAGE_SIZE = 40;
+
+function num(value: string): string | null {
+  const n = Number(value);
+  return value.trim() && Number.isFinite(n) && n > 0 ? String(n) : null;
+}
+
+function findQuery(filters: FindFilters, pipeline: Pipeline, page: number): string {
+  const p = new URLSearchParams({ local_only: "true", page: String(page), list_limit: String(PAGE_SIZE) });
+  const set = (key: string, value: string | null | undefined) => {
+    if (value) p.set(key, value);
+  };
+  set("q", filters.q.trim() || null);
+  set("skills", filters.skills.join(",") || null);
+  set("exclude_countries", filters.excludeCountries.join(",") || null);
+  set("budget_type", filters.budgetType !== "any" ? filters.budgetType : null);
+  set("min_budget", num(filters.minBudget));
+  set("max_budget", num(filters.maxBudget));
+  set("min_hourly", num(filters.minHourly));
+  set("max_hourly", num(filters.maxHourly));
+  set("days", filters.days || null);
+  set("sort", filters.sort !== "newest" ? filters.sort : null);
+  set("pipeline", pipeline !== "all" ? pipeline : null);
+  return p.toString();
+}
+
+/** One page of saved projects with the bucket counts (never calls Freelancer). */
+export function listFind(filters: FindFilters, pipeline: Pipeline, page: number): Promise<FindPage> {
+  return api<FindPage>(`/projects/discover?${findQuery(filters, pipeline, page)}`, { method: "POST" });
+}
+
+/** Project with its bids. Opening a "new" project marks it seen on the server. */
+export function getProject(id: string): Promise<{ project: Project; bids: Bid[] }> {
+  return api(`/projects/${id}`);
+}
+
+export function setProjectStatus(id: string, status: "viewed" | "submitted" | "ignored"): Promise<{ project: Project }> {
+  return api(`/projects/${id}/status`, { method: "PATCH", json: { status } });
+}
+
+export interface GeneratedBid {
+  bid_id: string;
+  proposal: string;
+  bid_amount: number | null;
+  delivery_days: number | null;
+  questions: string[];
+}
+
+export function generateBid(project: Project, signal?: AbortSignal): Promise<GeneratedBid> {
+  return api("/bids/generate", {
+    method: "POST",
+    signal,
+    json: {
+      project_id: project.id,
+      freelancer_project_id: project.freelancer_project_id,
+      url: project.url,
+      title: project.title,
+      description: project.description,
+      budget_text: project.budget_text,
+      budget_type: project.budget_type ?? "unknown",
+      skills: project.skills,
+    },
+  });
+}
+
+export function updateBid(id: string, patch: { proposal_text?: string; bid_amount?: number; delivery_days?: number }) {
+  return api<{ bid: Bid }>(`/bids/${id}`, { method: "PATCH", json: patch });
+}
+
+// ---- The Find filters, kept on the server as the "Desktop" preset so the
+// ---- live checker knows which new projects deserve a notification.
+
+const PRESET_NAME = "Desktop";
+
+interface SavedFilter {
+  id: string;
+  name: string;
+  q?: string | null;
+  countries?: string[];
+  skills?: string[];
+  min_budget?: number | null;
+  max_budget?: number | null;
+  min_hourly?: number | null;
+  max_hourly?: number | null;
+  budget_type?: "fixed" | "hourly" | "any";
+  days?: number | null;
+}
+
+const toStr = (n: number | null | undefined) => (n ? String(n) : "");
+const toNum = (s: string) => (num(s) ? Number(s) : null);
+
+export async function loadSavedFilters(): Promise<FindFilters | null> {
+  const { filters } = await api<{ filters: SavedFilter[] }>("/filters");
+  const f = filters.find((x) => x.name === PRESET_NAME);
+  if (!f) return null;
+  const days = String(f.days ?? "");
+  return {
+    q: f.q ?? "",
+    skills: f.skills ?? [],
+    excludeCountries: f.countries ?? [],
+    budgetType: f.budget_type ?? "any",
+    minBudget: toStr(f.min_budget),
+    maxBudget: toStr(f.max_budget),
+    minHourly: toStr(f.min_hourly),
+    maxHourly: toStr(f.max_hourly),
+    days: (["1", "3", "7", "30"].includes(days) ? days : "") as FindFilters["days"],
+    sort: "newest",
+  };
+}
+
+export async function saveFilters(f: FindFilters): Promise<void> {
+  const body = {
+    name: PRESET_NAME,
+    q: f.q.trim() || null,
+    countries: f.excludeCountries,
+    skills: f.skills,
+    min_budget: toNum(f.minBudget),
+    max_budget: toNum(f.maxBudget),
+    min_hourly: toNum(f.minHourly),
+    max_hourly: toNum(f.maxHourly),
+    budget_type: f.budgetType,
+    days: f.days ? Number(f.days) : null,
+  };
+  // Replace rather than PATCH: the update endpoint ignores nulls, so a cleared field would stick.
+  const { filters } = await api<{ filters: SavedFilter[] }>("/filters");
+  await api("/filters", { method: "POST", json: body });
+  for (const old of filters.filter((x) => x.name === PRESET_NAME)) {
+    await api(`/filters/${old.id}`, { method: "DELETE" });
+  }
+}

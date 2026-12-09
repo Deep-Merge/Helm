@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     allow_dev_token: bool = False
     admin_email: str = ""
     admin_password: str = ""
+    # Set by the Helm desktop app at launch (random per run). A request bearing
+    # this token acts as the ADMIN_EMAIL user, so the desktop app needs no login.
+    desktop_token: str = ""
+    # Seconds between live checks for new Freelancer projects (0 = off). The desktop
+    # app sets this; Freelancer allows 1000 anonymous requests/hour per IP.
+    discover_poll_sec: float = 0
 
     @property
     def cors_origin_list(self) -> list[str]:

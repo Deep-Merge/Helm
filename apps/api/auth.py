@@ -1,3 +1,4 @@
+import hmac
 from typing import NamedTuple
 
 from fastapi import Depends, HTTPException, status
@@ -46,9 +47,42 @@ def _auth_from_supabase_token(token: str) -> AuthContext | None:
         return None
 
 
+_desktop_user_id: str | None = None
+
+
+def resolve_desktop_user_id() -> str | None:
+    """The single desktop user: the ADMIN_EMAIL account. None if it does not exist."""
+    global _desktop_user_id
+    if _desktop_user_id is None and settings.admin_email:
+        from services import store
+
+        user = store.get_user_by_email(settings.admin_email)
+        if user:
+            _desktop_user_id = str(user["id"])
+    return _desktop_user_id
+
+
+def _auth_from_desktop_token(token: str) -> AuthContext | None:
+    """The desktop app's per-launch token maps to the ADMIN_EMAIL user (single-user app)."""
+    if not settings.desktop_token or not hmac.compare_digest(token, settings.desktop_token):
+        return None
+    user_id = resolve_desktop_user_id()
+    if not user_id:
+        raise HTTPException(
+            status_code=500,
+            detail="Desktop mode needs ADMIN_EMAIL in apps/api/.env to name an existing user",
+        )
+    return AuthContext(user_id, persistent=_persistent_storage())
+
+
 async def get_auth(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ) -> AuthContext:
+    if credentials and settings.desktop_token:
+        auth = _auth_from_desktop_token(credentials.credentials)
+        if auth:
+            return auth
+
     if settings.local_auth_enabled:
         if not credentials:
             raise HTTPException(
