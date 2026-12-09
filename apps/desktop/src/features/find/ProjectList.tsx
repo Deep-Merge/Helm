@@ -1,4 +1,5 @@
 import { CheckCircle2, Inbox, Loader2, Star } from "lucide-react";
+import { FitBadge } from "@/components/shared/FitBadge";
 import { useEffect, useRef } from "react";
 import { Flag } from "@/components/shared/Flag";
 import { Button } from "@/components/ui/Button";
@@ -136,6 +137,7 @@ function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
               {p.title}
             </p>
             {inTab && <span className="shrink-0 text-[11px] text-accent">Open in tab</span>}
+            {p.fit_score != null && <FitBadge score={p.fit_score} title={p.fit_summary ?? undefined} />}
             {p.status === "ignored" && <span className="shrink-0 text-[11px] text-fg-muted">Ignored</span>}
             <SubmitToggle id={p.id} status={p.status} visible={false} />
             <span

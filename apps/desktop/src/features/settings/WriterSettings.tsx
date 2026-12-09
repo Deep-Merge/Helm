@@ -7,7 +7,7 @@ import { Segmented } from "@/components/ui/Segmented";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { Textarea } from "@/components/ui/Textarea";
 import { cn } from "@/lib/utils";
-import { AUTO_WRITE_BURST, useAutoWrite } from "@/stores/autoWrite";
+import { AUTO_WRITE_BURST, AUTO_WRITE_MAX_TABS, useAutoWrite } from "@/stores/autoWrite";
 import { formatQuestions, QUESTION_FORMATS, useQuestionFormat } from "@/stores/questionFormat";
 import { Switch } from "@/components/ui/Switch";
 import { errorMessage } from "@/services/api";
@@ -243,7 +243,7 @@ function AutoWriteRow({ keySet, model }: { keySet: boolean; model: string }) {
       </div>
       <p className="mt-2.5 text-[12px] text-fg-muted">
         {keySet
-          ? `Uses the model you picked above, now ${model}; change the model and auto-write follows. Every matching project costs one proposal. Up to ${AUTO_WRITE_BURST} at a time; projects already open are skipped. Works while Helm is running, even in the background.`
+          ? `Uses the model you picked above, now ${model}; change the model and auto-write follows. Every matching project costs one proposal. Up to ${AUTO_WRITE_BURST} at a time and ${AUTO_WRITE_MAX_TABS} tabs open; to make room it closes its own oldest finished tabs you haven't looked at, never yours. Works while Helm is running, even in the background.`
           : "Add your Claude API key above to turn this on."}
       </p>
     </div>

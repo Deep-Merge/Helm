@@ -3,7 +3,7 @@ import { errorMessage } from "@/services/api";
 import { connectLive } from "@/services/live";
 import { notifyNewProjects } from "@/services/notify";
 import { getProject, listFind, loadSavedFilters, saveFilters, setProjectStatus } from "@/services/projects";
-import { AUTO_WRITE_BURST, useAutoWrite } from "@/stores/autoWrite";
+import { AUTO_WRITE_BURST, AUTO_WRITE_MAX_TABS, useAutoWrite } from "@/stores/autoWrite";
 import { useTabs } from "@/stores/tabs";
 import { EMPTY_FILTERS, type FindFilters, type LiveStatus, type Pipeline, type Project } from "@/types/project";
 import { useProposals } from "./proposals";
@@ -60,6 +60,8 @@ interface FindStore {
 }
 
 let started = false;
+/** Tabs auto-write opened (only these may be closed to make room). */
+const autoOpened = new Set<string>();
 let inFlight: Promise<void> | null = null;
 let again = false;
 
@@ -127,10 +129,26 @@ export const useFind = create<FindStore>((set, get) => {
     return inFlight;
   };
 
+  /**
+   * Room for one more auto-written tab: at the limit, close the oldest tab auto-write opened
+   * whose proposal is finished and that you're not looking at. Tabs you opened yourself are never closed.
+   */
+  const makeRoom = (): boolean => {
+    const tabs = useTabs.getState();
+    if (tabs.tabs.length < AUTO_WRITE_MAX_TABS) return true;
+    const jobs = useProposals.getState().jobs;
+    const oldest = tabs.tabs.find((t) => autoOpened.has(t.id) && t.id !== tabs.active && jobs[t.id]?.status !== "writing");
+    if (!oldest) return false;
+    autoOpened.delete(oldest.id);
+    tabs.close(oldest.id);
+    return true;
+  };
+
   /** Opens projects in background tabs and writes their proposals (the Ctrl+click flow, done for you). */
   const autoWrite = async (ids: string[]) => {
     for (const id of ids) {
       if (useTabs.getState().tabs.some((t) => t.id === id)) continue;
+      if (!makeRoom()) return; // every tab is yours or still writing: leave the rest as New
       // From the list when it's there; otherwise (another page of the list, filters off) load it.
       let project = get().projects.find((p) => p.id === id);
       if (!project) {
@@ -144,6 +162,7 @@ export const useFind = create<FindStore>((set, get) => {
       if (project.status === "new") applyLocalStatus(id, "viewed");
       const status = project.status === "new" ? "viewed" : project.status;
       useTabs.getState().open({ id, title: project.title, url: project.url, status }, true);
+      autoOpened.add(id);
       useProposals.getState().write(project, { reuse: true });
     }
   };
@@ -174,6 +193,10 @@ export const useFind = create<FindStore>((set, get) => {
     init: () => {
       if (started) return;
       started = true;
+      // A tab you've looked at is yours: auto-write won't close it to make room.
+      useTabs.subscribe((t) => {
+        if (t.active) autoOpened.delete(t.active);
+      });
       void (async () => {
         try {
           const saved = await loadSavedFilters();

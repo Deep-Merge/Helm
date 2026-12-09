@@ -36,7 +36,21 @@ export const useProposals = create<ProposalStore>((set, get) => {
       controllers.set(project.id, ctrl);
       put(project.id, { status: "writing" });
       generateBid(project, { signal: ctrl.signal, reuseLatest: opts.reuse })
-        .then((result) => put(project.id, { status: "done", result }))
+        .then((result) => {
+          put(project.id, { status: "done", result });
+          // Show the new fit score in the project list straight away.
+          if (result.fit_score != null) {
+            void import("@/stores/find").then(({ useFind }) =>
+              useFind.setState((s) => ({
+                projects: s.projects.map((p) =>
+                  p.id === project.id
+                    ? { ...p, fit_score: result.fit_score, fit_summary: result.fit_summary, fit_strengths: result.fit_strengths, risk_notes: result.risk_notes }
+                    : p,
+                ),
+              })),
+            );
+          }
+        })
         .catch((e) => put(project.id, ctrl.signal.aborted ? null : { status: "error", error: errorMessage(e) }))
         .finally(() => controllers.delete(project.id));
     },

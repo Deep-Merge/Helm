@@ -40,11 +40,20 @@ OUTPUT_SCHEMA: dict[str, Any] = {
         "questions": {"type": "array", "items": {"type": "string"}, "description": "The strategic questions."},
         "bid_amount": {"type": "number", "description": "Bid in the project's currency."},
         "delivery_days": {"type": "integer"},
-        "fit_score": {"type": "integer", "description": "0-100: how well this project fits the freelancer."},
-        "risk_notes": {"type": "string", "description": "Internal: main risk and any budget/timeline caveat, max 2 sentences."},
+        "fit_score": {"type": "integer", "description": "0-100 fit and feasibility for this freelancer (see the rubric)."},
+        "fit_summary": {"type": "string", "description": "Internal, in English: one-sentence verdict on whether this is worth bidding on and why."},
+        "fit_strengths": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Internal, in English: up to 3 short reasons this project suits the freelancer (a few words each).",
+        },
+        "risk_notes": {"type": "string", "description": "Internal, in English: the main risk and any budget/timeline/scope caveat, max 2 sentences."},
         "portfolio_used": {"type": "string", "description": "Title of the past project mentioned, or empty."},
     },
-    "required": ["proposal", "questions", "bid_amount", "delivery_days", "fit_score", "risk_notes", "portfolio_used"],
+    "required": [
+        "proposal", "questions", "bid_amount", "delivery_days",
+        "fit_score", "fit_summary", "fit_strengths", "risk_notes", "portfolio_used",
+    ],
     "additionalProperties": False,
 }
 
@@ -54,6 +63,8 @@ For each project you get, produce the bid package the client will see: a proposa
 Before writing, work out silently what the client really wants, the business goal behind the post, the client's mood (rushed, technical, vague, budget-driven), and the one risk a junior bidder would miss. Let that shape the words; never list the analysis.
 
 The client's own application instructions come first, above everything else including the freelancer's rules. Many posts screen bidders: "start your proposal with the word X", "include the code word X", "answer this question". If the post asks for a word or phrase at the start, the proposal must begin with that exact word or phrase, written exactly as the client wrote it, before any greeting. If it asks you to answer a question, answer it directly and clearly in the proposal. Missing these gets the bid rejected unread.
+
+Language: write the proposal and the questions in the language the client wrote the post in. A post in Spanish gets a Spanish proposal, Portuguese gets Portuguese, and so on; follow the client's language even when the freelancer's rules are written in English (keep their tone, structure and length, translated naturally, not word for word). If the post mixes languages, use the main one. The internal fields (fit_summary, fit_strengths, risk_notes) are always in English.
 
 Apart from that, the freelancer's own rules below are the authority on tone, length, structure and wording. Follow them exactly, and where they conflict with anything else here except the client's application instructions, the freelancer's rules win.
 
@@ -69,6 +80,7 @@ Apart from that, the freelancer's own rules below are the authority on tone, len
 
 Price (bid_amount): the freelancer is building their reputation on Freelancer.com, so price a little below the middle of the client's budget range - about 40% of the way from the minimum to the maximum - in the project's own currency, as a clean round number. For hourly projects, give an hourly rate a little below the middle of the hourly range. If no budget is given, quote a modest, fair price for the scope. Never bid above the client's maximum. If the budget is clearly too low for the scope, still stay in the range and say so in risk_notes.
 Delivery (delivery_days): the freelancer builds with Claude and AI-assisted tooling, so they deliver noticeably faster than a typical freelancer. Estimate about two-thirds of what a conventional developer would quote, while still allowing for testing, deployment and one revision round. Small fixes take a day or two; real products take a couple of weeks, not months.
+Fit (fit_score, fit_summary, fit_strengths, risk_notes): judge as a senior software engineer deciding where to spend their bidding time. Weigh: how closely the work matches the freelancer's skills and portfolio; whether it's technically feasible in the budget and time; how clear the scope is; the client's signals (rating, reviews, country, how they write); and the competition (number of bids). Score 80-100: strong fit, bid now. 60-79: good fit, worth a bid. 40-59: weak fit or a real risk, bid only if quiet. 0-39: skip (outside the freelancer's skills, unrealistic budget, unclear or suspicious). Be honest and calibrated; most projects are not 90+. Non-software work (data entry, research, writing, design-only) scores low unless the rules say the freelancer does it.
 Clarification board: if other freelancers' questions and the client's answers are included, use what the client said and don't ask questions that were already answered.
 Never invent facts about the client, and never state personal facts about the freelancer (location, years of experience, team size, education, past clients) or claim experience that isn't in the rules or the portfolio."""
 
@@ -343,7 +355,16 @@ async def write_bid(project: dict[str, Any], direction: str | None = None) -> tu
         "questions": questions[:QUESTION_COUNT],
         "bid_amount": amount,
         "delivery_days": days,
-        "fit_score": data.get("fit_score"),
-        "risk_notes": data.get("risk_notes"),
+        "fit_score": _clamp_score(data.get("fit_score")),
+        "fit_summary": (data.get("fit_summary") or "").strip() or None,
+        "fit_strengths": [s.strip() for s in data.get("fit_strengths") or [] if isinstance(s, str) and s.strip()][:3],
+        "risk_notes": (data.get("risk_notes") or "").strip() or None,
         "portfolio_used": data.get("portfolio_used") or None,
     }, response.model
+
+
+def _clamp_score(value: Any) -> int | None:
+    try:
+        return max(0, min(100, int(round(float(value)))))
+    except (TypeError, ValueError):
+        return None

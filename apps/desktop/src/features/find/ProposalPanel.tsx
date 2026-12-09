@@ -1,5 +1,6 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { Check, Copy, Settings, Sparkles, Square } from "lucide-react";
+import { AlertTriangle, Check, Copy, Settings, Sparkles, Square } from "lucide-react";
+import { FIT_TONE, fitLevel, FitRing } from "@/components/shared/FitBadge";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/Button";
@@ -71,6 +72,13 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
   const questionFormat = useQuestionFormat((s) => s.format);
   const [flash, setFlash] = useState<CopyWhat | null>(null);
   const [copyNote, setCopyNote] = useState<string | null>(null);
+  // A proposal written just now carries its own assessment; otherwise the one saved on the project.
+  const fit: Fit | null =
+    job?.status === "done" && job.result?.fit_score != null
+      ? { score: job.result.fit_score, summary: job.result.fit_summary ?? null, strengths: job.result.fit_strengths ?? [], risks: job.result.risk_notes ?? null }
+      : project.fit_score != null
+        ? { score: project.fit_score, summary: project.fit_summary ?? null, strengths: project.fit_strengths ?? [], risks: project.risk_notes ?? null }
+        : null;
 
   // B / Q: copy what's in the panel now, including unsaved edits.
   useEffect(() => {
@@ -139,6 +147,8 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
       </header>
 
       {busy && !draft && <Writing />}
+
+      {draft && fit && fit.score != null && <FitCard fit={fit as Fit & { score: number }} />}
 
       {draft && (
         <div className={cn("space-y-4 px-5 py-4 transition-opacity", busy && "pointer-events-none opacity-50")}>
@@ -211,6 +221,46 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
         </div>
       )}
     </Panel>
+  );
+}
+
+interface Fit {
+  score: number | null;
+  summary: string | null;
+  strengths: string[];
+  risks: string | null;
+}
+
+/** Claude's verdict on the project, as a senior engineer would size it up: score, one-line reason, strengths, risk. */
+function FitCard({ fit }: { fit: Fit & { score: number } }) {
+  const level = fitLevel(fit.score);
+  return (
+    <div className="flex items-start gap-4 border-b border-border bg-canvas/40 px-5 py-4">
+      <FitRing score={fit.score} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={cn("rounded-full border px-2 py-px text-[11.5px] font-semibold", FIT_TONE[level.tone])}>{level.label}</span>
+          <span className="text-[11.5px] text-fg-muted">for a senior software engineer</span>
+        </div>
+        {fit.summary && <p className="mt-1.5 text-[13px] leading-relaxed text-fg/90 select-text">{fit.summary}</p>}
+        {(fit.strengths.length > 0 || fit.risks) && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {fit.strengths.map((s) => (
+              <span key={s} className="inline-flex items-center gap-1 rounded-[5px] bg-active/10 px-1.5 py-0.5 text-[11.5px] text-active">
+                <Check className="size-3" />
+                {s}
+              </span>
+            ))}
+          </div>
+        )}
+        {fit.risks && (
+          <p className="mt-2 flex items-start gap-1.5 text-[12px] leading-relaxed text-warning select-text">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+            <span>{fit.risks}</span>
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
 

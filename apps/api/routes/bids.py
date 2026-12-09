@@ -112,6 +112,10 @@ async def generate_bid(body: GenerateBidRequest, auth: AuthContext = Depends(get
                 "delivery_days": latest.get("delivery_days"),
                 "questions": latest.get("questions") or [],
                 "model_used": latest.get("model_used"),
+                "fit_score": project.get("fit_score"),
+                "fit_summary": project.get("fit_summary"),
+                "fit_strengths": project.get("fit_strengths") or [],
+                "risk_notes": project.get("risk_notes"),
                 "reused": True,
             }
 
@@ -130,8 +134,13 @@ async def generate_bid(body: GenerateBidRequest, auth: AuthContext = Depends(get
         "model_used": model_used,
         "model_tier": body.model_tier,
     }, persistent=auth.persistent)
-    if content.get("risk_notes"):
-        store.update_project(auth.user_id, project["id"], {"risk_notes": content["risk_notes"]}, persistent=auth.persistent)
+    # Claude's fit assessment lives on the project, so the list can show and sort by it.
+    store.update_project(auth.user_id, project["id"], {
+        "risk_notes": content.get("risk_notes"),
+        "fit_score": content.get("fit_score"),
+        "fit_summary": content.get("fit_summary"),
+        "fit_strengths": content.get("fit_strengths") or [],
+    }, persistent=auth.persistent)
     return {
         "bid_id": bid["id"],
         "project_id": project["id"],
@@ -140,6 +149,8 @@ async def generate_bid(body: GenerateBidRequest, auth: AuthContext = Depends(get
         "delivery_days": bid["delivery_days"],
         "questions": bid["questions"],
         "fit_score": content.get("fit_score"),
+        "fit_summary": content.get("fit_summary"),
+        "fit_strengths": content.get("fit_strengths") or [],
         "risk_notes": content.get("risk_notes"),
         "portfolio_used": content.get("portfolio_used"),
         "model_used": model_used,

@@ -205,6 +205,7 @@ function ListView() {
               { value: "newest", label: "Newest" },
               { value: "price_desc", label: "Budget ↓" },
               { value: "price_asc", label: "Budget ↑" },
+              { value: "fit_desc", label: "Best fit" },
             ]}
             className="w-[110px]"
           />

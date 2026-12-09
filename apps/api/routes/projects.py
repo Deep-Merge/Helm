@@ -149,7 +149,7 @@ async def discover_projects(
     date_from: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
     date_to: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
     tz_offset: int | None = Query(None, ge=-720, le=840),
-    sort: str | None = Query(None, pattern="^(newest|price_asc|price_desc)$"),
+    sort: str | None = Query(None, pattern="^(newest|price_asc|price_desc|fit_desc)$"),
     exclude_submitted: bool = False,
     pipeline: str | None = Query(None, pattern="^(all|new|seen|submitted)$"),
     page: int = Query(1, ge=1),

@@ -22,6 +22,11 @@ export interface Project {
   discovered_at?: string | null;
   freelancer_posted_at?: string | null;
   submitted_at: string | null;
+  /** Claude's fit assessment (0–100), saved when a proposal is written. */
+  fit_score?: number | null;
+  fit_summary?: string | null;
+  fit_strengths?: string[] | null;
+  risk_notes?: string | null;
 }
 
 /** Fresh facts from Freelancer, loaded when a project is opened. */
@@ -61,7 +66,7 @@ export interface Bid {
 /** Which bucket of projects the list shows. */
 export type Pipeline = "new" | "seen" | "submitted" | "all";
 
-export type SortOrder = "newest" | "price_desc" | "price_asc";
+export type SortOrder = "newest" | "price_desc" | "price_asc" | "fit_desc";
 
 export interface FindFilters {
   q: string;

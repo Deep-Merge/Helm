@@ -621,6 +621,9 @@ _PROJECT_UPDATE_COLUMNS = {
     "submitted_delivery_days",
     "risk_score",
     "risk_notes",
+    "fit_score",
+    "fit_summary",
+    "fit_strengths",
     "raw_snapshot",
 }
 
@@ -638,7 +641,7 @@ def update_project(user_id: str, project_id: str, fields: dict[str, Any]) -> dic
     set_parts = []
     values: list[Any] = []
     for key, value in fields.items():
-        if key in {"clarifications", "raw_snapshot"}:
+        if key in {"clarifications", "raw_snapshot", "fit_strengths"}:
             set_parts.append(f"{key} = %s::jsonb")
             values.append(to_json(value))
         else:

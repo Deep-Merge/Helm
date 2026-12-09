@@ -59,6 +59,10 @@ export interface GeneratedBid {
   /** The project already had a proposal and it was returned instead of writing a new one. */
   reused?: boolean;
   portfolio_used?: string | null;
+  fit_score?: number | null;
+  fit_summary?: string | null;
+  fit_strengths?: string[];
+  risk_notes?: string | null;
 }
 
 export function generateBid(

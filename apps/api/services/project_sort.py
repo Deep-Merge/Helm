@@ -33,6 +33,17 @@ def sort_projects_for_display(
             items,
             key=lambda p: (_budget_sort_key(p, high=False), -_posted_ts(p), str(p.get("id", ""))),
         )
+    if mode == "fit_desc":
+        # Projects Claude has assessed first, best fit first; the rest newest first.
+        return sorted(
+            items,
+            key=lambda p: (
+                p.get("fit_score") is None,
+                -(p.get("fit_score") or 0),
+                -_posted_ts(p),
+                str(p.get("id", "")),
+            ),
+        )
     if mode == "price_desc":
         return sorted(
             items,

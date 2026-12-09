@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowLeft, ChevronRight, Clock, FileText, MessagesSquare, RotateCw, Search, Send, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { FitBadge } from "@/components/shared/FitBadge";
 import { Flag } from "@/components/shared/Flag";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -319,6 +320,7 @@ function SubmittedRow({ item, cursor, onOpen }: { item: SubmittedItem; cursor: b
           {/* Title and submitted time */}
           <div className="flex items-baseline gap-4">
             <p className="flex-1 truncate text-[14px] font-medium text-fg">{p.title}</p>
+            {p.fit_score != null && <FitBadge score={p.fit_score} title={p.fit_summary ?? undefined} />}
             <span className="shrink-0 text-[12px] whitespace-nowrap text-fg-muted tabular-nums" title="When you submitted">
               Submitted {fmt(submittedAt(item), { hour: "numeric", minute: "2-digit", second: "2-digit" })} {TZ_LABEL}
             </span>
