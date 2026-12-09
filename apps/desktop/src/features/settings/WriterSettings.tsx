@@ -243,7 +243,7 @@ function AutoWriteRow({ keySet, model }: { keySet: boolean; model: string }) {
       </div>
       <p className="mt-2.5 text-[12px] text-fg-muted">
         {keySet
-          ? `Every matching project costs one proposal with ${model}. Up to ${AUTO_WRITE_BURST} at a time; projects already open are skipped. Works while Helm is running, even in the background.`
+          ? `Uses the model you picked above, now ${model}; change the model and auto-write follows. Every matching project costs one proposal. Up to ${AUTO_WRITE_BURST} at a time; projects already open are skipped. Works while Helm is running, even in the background.`
           : "Add your Claude API key above to turn this on."}
       </p>
     </div>
