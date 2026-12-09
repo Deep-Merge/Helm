@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { errorMessage } from "@/services/api";
 import { type AnalyticsSummary, getAnalyticsSummary } from "@/services/analytics";
 import { type Bar, BarChart } from "./BarChart";
+import { dayKey, dayLabel, hourLabel } from "@/lib/time";
 
 const RANGES = [
   { value: 7, label: "7 days" },
@@ -74,10 +75,9 @@ function Summary({ data }: { data: AnalyticsSummary }) {
   const t = data.totals;
   const rangeLabel = `last ${data.days} days`;
   const since = t.data_since ? new Date(t.data_since) : null;
-  const rangeStart = new Date(data.daily[0]?.date + "T00:00:00");
   // Projects older than the stored data were deleted, so found/hours/skills cover a shorter window.
-  const shortData = since && since > rangeStart;
-  const sinceLabel = since?.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const shortData = since && data.daily[0] && dayKey(since) > data.daily[0].date;
+  const sinceLabel = since && dayLabel(dayKey(since), { month: "short", day: "numeric" });
   const projectWindow = shortData ? `since ${sinceLabel}` : rangeLabel;
 
   return (
@@ -170,7 +170,7 @@ function PostingHours({ data, window }: { data: AnalyticsSummary; window: string
   return (
     <Card
       title="When projects are posted"
-      note={window}
+      note={`ET · ${window}`}
       action={
         <Segmented
           label="Which projects"
@@ -200,7 +200,7 @@ function PeakHours({ data, series }: { data: AnalyticsSummary; series: HourSerie
   if (!top.length) return null;
   return (
     <p className="mt-4 text-[12px] text-fg-muted">
-      Busiest hours (your time):{" "}
+      Busiest hours (Eastern Time):{" "}
       <span className="text-fg">{top.map((h) => hourRange(h.hour)).join(", ")}</span>
     </p>
   );
@@ -246,13 +246,12 @@ function dailyBars(data: AnalyticsSummary): Bar[] {
   const n = data.daily.length;
   const every = n <= 7 ? 1 : n <= 31 ? 5 : 15;
   return data.daily.map((d, i) => {
-    const date = new Date(d.date + "T00:00:00");
     const isLast = i === n - 1;
     return {
       key: d.date,
       value: d.submitted,
-      label: isLast ? "Today" : (n - 1 - i) % every === 0 && n - 1 - i > every / 2 ? date.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "",
-      title: isLast ? "Today" : date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }),
+      label: isLast ? "Today" : (n - 1 - i) % every === 0 && n - 1 - i > every / 2 ? dayLabel(d.date, { month: "short", day: "numeric" }) : "",
+      title: isLast ? "Today" : dayLabel(d.date, { weekday: "short", month: "short", day: "numeric" }),
       detail: `${d.submitted} ${d.submitted === 1 ? "bid" : "bids"}${d.found ? ` · ${d.matching} matching of ${d.found.toLocaleString()} found` : ""}`,
     };
   });
@@ -266,10 +265,6 @@ function hourBars(data: AnalyticsSummary, series: HourSeries): Bar[] {
     title: hourRange(h.hour),
     detail: `${h.matching.toLocaleString()} match your filter · ${h.posted.toLocaleString()} posted in all`,
   }));
-}
-
-function hourLabel(h: number): string {
-  return new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: "numeric" });
 }
 
 function hourRange(h: number): string {

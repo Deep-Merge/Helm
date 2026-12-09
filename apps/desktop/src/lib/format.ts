@@ -1,3 +1,5 @@
+import { dayKey, dayLabel, daysBetween, fmt, TZ_LABEL } from "./time";
+
 /** "now", "45s", "12m", "3h", "2d" — short age for lists. */
 export function shortAge(iso: string | null | undefined, now = Date.now()): string {
   if (!iso) return "";
@@ -46,21 +48,16 @@ export function shortBudget(p: {
   return p.budget_text ?? "";
 }
 
-/** Exact post time: "Today 11:40:15 PM", "Yesterday 9:02:44 AM", "Dec 5, 3:18:07 PM". */
+/** Exact post time in Eastern Time: "Today 11:40:15 PM ET", "Yesterday 9:02:44 AM ET", "Dec 5, 3:18:07 PM ET". */
 export function exactTime(iso: string, now: number): string {
-  const at = new Date(iso);
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  const days = Math.round((today.getTime() - new Date(iso).setHours(0, 0, 0, 0)) / 86_400_000);
+  const day = dayKey(iso);
+  const today = dayKey(now);
+  const days = daysBetween(day, today);
   const date =
     days === 0
       ? "Today"
       : days === 1
         ? "Yesterday"
-        : at.toLocaleDateString(undefined, {
-            month: "short",
-            day: "numeric",
-            ...(at.getFullYear() !== today.getFullYear() && { year: "numeric" }),
-          }) + ",";
-  return `${date} ${at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" })}`;
+        : dayLabel(day, { month: "short", day: "numeric", ...(day.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) }) + ",";
+  return `${date} ${fmt(iso, { hour: "numeric", minute: "2-digit", second: "2-digit" })} ${TZ_LABEL}`;
 }

@@ -16,6 +16,7 @@ import type { Bid, Project, ProjectDetails } from "@/types/project";
 import { ClarificationBoard } from "./ClarificationBoard";
 import { Facts } from "./Facts";
 import { ProposalPanel } from "./ProposalPanel";
+import { fullStamp } from "@/lib/time";
 
 /** One project's tab: facts, description and proposal. Loads as soon as the tab opens. */
 export function ProjectDetail({ projectId }: { projectId: string }) {
@@ -113,7 +114,7 @@ function PostedStamp({ p, now }: { p: Project; now: number }) {
       className={`mt-[3px] ml-auto shrink-0 rounded-md border px-2 py-1 text-[12px] leading-none font-medium whitespace-nowrap tabular-nums select-text ${
         fresh ? "border-active/30 bg-active/10 text-active" : "border-border text-fg-muted"
       }`}
-      title={exact ? `Posted on Freelancer: ${at.toLocaleString()}` : `Freelancer gave no post time; first seen by Helm: ${at.toLocaleString()}`}
+      title={exact ? `Posted on Freelancer: ${fullStamp(at)}` : `Freelancer gave no post time; first seen by Helm: ${fullStamp(at)}`}
     >
       {exactTime(postedAt(p), now)}
       {!exact && " (seen)"}

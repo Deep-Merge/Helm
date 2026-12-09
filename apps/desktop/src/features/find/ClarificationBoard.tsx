@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { errorMessage } from "@/services/api";
 import { type BoardComment, type BoardUser, getSavedClarifications, refreshClarifications, type SavedBoard } from "@/services/freelancer";
 import { useProfile } from "@/stores/profile";
+import { fullStamp } from "@/lib/time";
 
 type View = "all" | "answered";
 const VIEW_KEY = "helm.board.view";
@@ -86,7 +87,7 @@ export function ClarificationBoard({ projectId, title }: { projectId: string; ti
       const who = u ? `${u.name}${u.username ? ` @${u.username}` : ""}` : "Freelancer user";
       return isClient(id) ? `${who} (client)` : who;
     };
-    const stamp = (t: number) => new Date(t * 1000).toLocaleString();
+    const stamp = (t: number) => fullStamp(t * 1000);
     const lines = [
       `Clarification board${title ? `: ${title}` : ""}`,
       view === "answered" ? `${shown.length} answered question${shown.length === 1 ? "" : "s"}` : `${shown.length} question${shown.length === 1 ? "" : "s"}`,
@@ -110,7 +111,7 @@ export function ClarificationBoard({ projectId, title }: { projectId: string; ti
         <h2 className="text-[14px] font-semibold">Clarification board</h2>
         {board && <span className="text-[12px] text-fg-muted tabular-nums">{all.length}</span>}
         {board && saved?.fetched_at && (
-          <span className="text-[12px] text-fg-muted/70" title={`Saved ${new Date(saved.fetched_at).toLocaleString()}`}>
+          <span className="text-[12px] text-fg-muted/70" title={`Saved ${fullStamp(saved.fetched_at)}`}>
             · saved {longAge(saved.fetched_at, now)}
           </span>
         )}
@@ -218,7 +219,7 @@ function Comment({ comment: c, user, now, small, mine, myName }: {
           {user?.username && <span className="text-fg-muted">@{user.username}</span>}
           {mine && <span className="rounded-full bg-accent px-1.5 text-[11px] font-medium text-canvas">You</span>}
           {user?.is_client && <span className="rounded-full bg-accent/15 px-1.5 text-[11px] font-medium text-accent">Client</span>}
-          <span className="text-fg-muted" title={new Date(when).toLocaleString()}>
+          <span className="text-fg-muted" title={fullStamp(when)}>
             · {longAge(when, now)}
           </span>
         </div>

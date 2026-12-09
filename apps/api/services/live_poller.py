@@ -25,6 +25,7 @@ import json
 import logging
 import time
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from typing import Any
 from urllib.parse import urlencode
 
@@ -260,7 +261,7 @@ class LivePoller:
         """New keeps only today's and yesterday's projects; older unopened ones become Seen."""
         if not hasattr(self.backend, "mark_old_new_as_seen"):
             return
-        local_now = datetime.now().astimezone()
+        local_now = datetime.now(ZoneInfo("America/New_York"))  # Helm runs on Eastern Time
         yesterday = (local_now - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
         try:
             moved = await asyncio.to_thread(self.backend.mark_old_new_as_seen, self.user_id, yesterday.isoformat())

@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { TIME_ZONE } from "@/lib/time";
 
 export interface AnalyticsSummary {
   days: number;
@@ -24,6 +25,5 @@ export interface AnalyticsSummary {
 }
 
 export function getAnalyticsSummary(days: number): Promise<AnalyticsSummary> {
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  return api(`/analytics/summary?days=${days}&tz=${encodeURIComponent(tz)}`);
+  return api(`/analytics/summary?days=${days}&tz=${encodeURIComponent(TIME_ZONE)}`);
 }

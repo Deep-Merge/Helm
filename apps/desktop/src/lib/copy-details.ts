@@ -1,5 +1,6 @@
 import { longAge, postedAt } from "@/lib/format";
 import type { Project, ProjectDetails } from "@/types/project";
+import { shortStamp } from "./time";
 
 const LANGUAGES: Record<string, string> = {
   en: "English", es: "Spanish", fr: "French", de: "German", it: "Italian", pt: "Portuguese",
@@ -33,10 +34,10 @@ export function projectDetailsText(p: Project, d: ProjectDetails | null, now = D
   );
 
   const posted = postedAt(p);
-  add("Posted", `${new Date(posted).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })} (${longAge(posted, now)})`);
+  add("Posted", `${shortStamp(posted)} (${longAge(posted, now)})`);
   if (d?.bidding_ends_at) {
     const ends = new Date(d.bidding_ends_at);
-    add("Bidding ends", `${ends.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}${ends.getTime() < now ? " (ended)" : ""}`);
+    add("Bidding ends", `${shortStamp(ends)}${ends.getTime() < now ? " (ended)" : ""}`);
   }
 
   const city = client?.city ?? p.client_location;

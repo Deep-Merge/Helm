@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useFind } from "@/stores/find";
 import { useTabs } from "@/stores/tabs";
 import type { Project } from "@/types/project";
+import { fullStamp } from "@/lib/time";
 
 const MAX_TAGS = 6;
 
@@ -142,7 +143,7 @@ function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
             </span>
             <span
               className={cn("w-9 shrink-0 text-right text-[12px] tabular-nums", recent ? "font-medium text-active" : "text-fg-muted")}
-              title={new Date(postedAt(p)).toLocaleString()}
+              title={fullStamp(postedAt(p))}
             >
               {age}
             </span>

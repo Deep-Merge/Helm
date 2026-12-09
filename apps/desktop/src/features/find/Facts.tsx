@@ -6,6 +6,7 @@ import { languageName } from "@/lib/copy-details";
 import { longAge, postedAt } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Project, ProjectDetails } from "@/types/project";
+import { fullStamp, shortStamp } from "@/lib/time";
 
 /** Key facts in a grid: budget, bids, posting time, bidding deadline, client. */
 export function Facts({ project: p, details: d, loading, error }: {
@@ -60,8 +61,8 @@ export function Facts({ project: p, details: d, loading, error }: {
           {p.bid_avg ? <span className="text-fg-muted"> · avg {sign}{Math.round(p.bid_avg).toLocaleString("en-US")}</span> : null}
         </Fact>
         <Fact label="Posted">
-          <span title={new Date(posted).toLocaleString()}>{longAge(posted, now)}</span>
-          <span className="block text-fg-muted">{new Date(posted).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>
+          <span title={fullStamp(posted)}>{longAge(posted, now)}</span>
+          <span className="block text-fg-muted">{shortStamp(posted)}</span>
         </Fact>
         <Fact label="Client">
           <span className="flex items-center gap-1.5">
