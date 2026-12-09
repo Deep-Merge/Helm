@@ -280,7 +280,7 @@ function useKeyboard() {
         tabs.activate(null);
       } else if (key === "o" && target) {
         void openExternal(target.url);
-      } else if ((key === "c" || key === "l") && target) {
+      } else if ((key === "c" || key === "d") && target) {
         const what = key === "c" ? "details" : "link";
         if (tab) window.dispatchEvent(new CustomEvent(COPY_EVENT, { detail: { id: tab.id, what } }));
         else if (cursor) void writeText(what === "link" ? cursor.url : projectDetailsText(cursor, null));

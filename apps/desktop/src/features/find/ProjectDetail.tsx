@@ -97,7 +97,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
 
 type CopyWhat = "details" | "link";
 
-/** Fired by the C / L shortcuts; the matching tab's header copies and shows "Copied". */
+/** Fired by the C / D shortcuts; the matching tab's header copies and shows "Copied". */
 export const COPY_EVENT = "helm:copy";
 
 function Header({ project: p, details }: { project: Project; details: ProjectDetails | null }) {
@@ -121,7 +121,7 @@ function Header({ project: p, details }: { project: Project; details: ProjectDet
       .catch((e) => setError(`Couldn't copy: ${errorMessage(e)}`));
   };
 
-  // Keyboard shortcuts (C, L) reach the open tab through this event.
+  // Keyboard shortcuts (C, D) reach the open tab through this event.
   const copyRef = useRef(copy);
   copyRef.current = copy;
   useEffect(() => {
@@ -182,7 +182,7 @@ function Header({ project: p, details }: { project: Project; details: ProjectDet
         {p.status === "submitted" && <span className="text-[12px] text-active">You bid on this project</span>}
 
         <div className="ml-auto flex items-center gap-2">
-          <Button size="icon" onClick={() => copy("link")} title="Copy link (L)" aria-label="Copy link">
+          <Button size="icon" onClick={() => copy("link")} title="Copy link (D)" aria-label="Copy link">
             {copied === "link" ? <Check className="text-active" /> : <Link2 />}
           </Button>
           <Button size="icon" variant="accent" onClick={() => void openExternal(p.url)} title="Open on Freelancer (O)" aria-label="Open on Freelancer">

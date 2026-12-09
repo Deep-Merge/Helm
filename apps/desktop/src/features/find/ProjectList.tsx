@@ -133,6 +133,7 @@ function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
               </span>
             )}
             {p.status === "ignored" && <span className="shrink-0 text-[11px] text-fg-muted">Ignored</span>}
+            {!submitted && <SubmitButton id={p.id} visible={cursor} />}
             <span
               className={cn("w-9 shrink-0 text-right text-[12px] tabular-nums", recent ? "font-medium text-active" : "text-fg-muted")}
               title={new Date(postedAt(p)).toLocaleString()}
@@ -171,6 +172,30 @@ function ProjectRow({ project: p, now, cursor, fresh, inTab, onOpen }: {
         </div>
       </div>
     </li>
+  );
+}
+
+/** Marks a project submitted straight from the list. Shows on hover or on the selected row (S does the same). */
+function SubmitButton({ id, visible }: { id: string; visible: boolean }) {
+  const setStatus = useFind((s) => s.setStatus);
+  return (
+    <button
+      type="button"
+      title="Mark submitted (S)"
+      onClick={(e) => {
+        e.stopPropagation();
+        void setStatus(id, "submitted").catch(() => undefined);
+      }}
+      onAuxClick={(e) => e.stopPropagation()}
+      className={cn(
+        "flex shrink-0 items-center gap-1 self-center rounded-sm border border-border bg-elevated px-2 py-0.5 text-[11px] font-medium text-fg-muted",
+        "transition-opacity duration-(--duration-fast) hover:border-active/40 hover:text-active",
+        visible ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+      )}
+    >
+      <CheckCircle2 className="size-3" />
+      Mark submitted
+    </button>
   );
 }
 
