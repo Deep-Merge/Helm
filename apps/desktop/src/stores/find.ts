@@ -2,7 +2,8 @@ import { create } from "zustand";
 import { errorMessage } from "@/services/api";
 import { connectLive } from "@/services/live";
 import { notifyNewProjects } from "@/services/notify";
-import { listFind, loadSavedFilters, saveFilters, setProjectStatus } from "@/services/projects";
+import { getProject, listFind, loadSavedFilters, saveFilters, setProjectStatus } from "@/services/projects";
+import { AUTO_WRITE_BURST, useAutoWrite } from "@/stores/autoWrite";
 import { useTabs } from "@/stores/tabs";
 import { EMPTY_FILTERS, type FindFilters, type LiveStatus, type Pipeline, type Project } from "@/types/project";
 import { useProposals } from "./proposals";
@@ -126,6 +127,27 @@ export const useFind = create<FindStore>((set, get) => {
     return inFlight;
   };
 
+  /** Opens projects in background tabs and writes their proposals (the Ctrl+click flow, done for you). */
+  const autoWrite = async (ids: string[]) => {
+    for (const id of ids) {
+      if (useTabs.getState().tabs.some((t) => t.id === id)) continue;
+      // From the list when it's there; otherwise (another page of the list, filters off) load it.
+      let project = get().projects.find((p) => p.id === id);
+      if (!project) {
+        try {
+          project = (await getProject(id)).project;
+        } catch {
+          continue; // the project may have been removed
+        }
+      }
+      // The tab loads the project, which marks it seen; the list cursor stays where you are.
+      if (project.status === "new") applyLocalStatus(id, "viewed");
+      const status = project.status === "new" ? "viewed" : project.status;
+      useTabs.getState().open({ id, title: project.title, url: project.url, status }, true);
+      useProposals.getState().write(project, { reuse: true });
+    }
+  };
+
   return {
     filters: EMPTY_FILTERS,
     filtersOn: localStorage.getItem(FILTERS_ON_KEY) !== "false",
@@ -171,7 +193,11 @@ export const useFind = create<FindStore>((set, get) => {
             set({ fresh });
             void notifyNewProjects(p.matching);
           }
-          void refresh();
+          const done = refresh();
+          // Auto-write: open each new matching project in a background tab and start its proposal.
+          if (p.matching.length > 0 && useAutoWrite.getState().enabled) {
+            void done.then(() => autoWrite(p.matching.slice(0, AUTO_WRITE_BURST).map((m) => m.id)));
+          }
         },
       });
     },

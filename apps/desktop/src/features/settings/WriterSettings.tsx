@@ -1,4 +1,4 @@
-import { BookOpen, Check, ExternalLink, KeyRound, Loader2, Pencil, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react";
+import { BookOpen, Check, ExternalLink, KeyRound, Loader2, Pencil, Plus, RotateCcw, Sparkles, Trash2, Zap } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -7,7 +7,9 @@ import { Segmented } from "@/components/ui/Segmented";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { Textarea } from "@/components/ui/Textarea";
 import { cn } from "@/lib/utils";
+import { AUTO_WRITE_BURST, useAutoWrite } from "@/stores/autoWrite";
 import { formatQuestions, QUESTION_FORMATS, useQuestionFormat } from "@/stores/questionFormat";
+import { Switch } from "@/components/ui/Switch";
 import { errorMessage } from "@/services/api";
 import { openExternal } from "@/services/windows";
 import {
@@ -213,8 +215,38 @@ function ClaudePanel({ s, setS, update }: { s: Settings; setS: (s: Settings) => 
         <Segmented label="Writing depth" value={s.effort} options={DEPTHS} onChange={(effort) => void update({ effort })} />
       </div>
 
+      <AutoWriteRow keySet={s.key_set} model={s.models.find((m) => m.id === s.model)?.name ?? s.model} />
       <QuestionFormatRow />
     </Panel>
+  );
+}
+
+/** Auto-write: new matching projects open in background tabs with their proposal already being written. */
+function AutoWriteRow({ keySet, model }: { keySet: boolean; model: string }) {
+  const { enabled, setEnabled } = useAutoWrite();
+  const on = enabled && keySet;
+  return (
+    <div className={cn("border-t border-border px-5 py-4", on && "bg-accent/[0.05]")}>
+      <div className="flex items-start justify-between gap-6">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-[13px] font-medium">
+            <Zap className={cn("size-3.5", on ? "text-accent" : "text-fg-muted")} />
+            Auto-write proposals
+            {on && <span className="rounded-full bg-accent/15 px-2 py-px text-[11px] font-medium text-accent">On</span>}
+          </div>
+          <div className="mt-0.5 text-[13px] text-fg-muted">
+            When a new project matching your filter is posted, Helm opens it in a background tab on Find projects and starts
+            writing the proposal straight away, so it's ready when you look.
+          </div>
+        </div>
+        <Switch aria-label="Auto-write proposals" checked={on} disabled={!keySet} onCheckedChange={setEnabled} />
+      </div>
+      <p className="mt-2.5 text-[12px] text-fg-muted">
+        {keySet
+          ? `Every matching project costs one proposal with ${model}. Up to ${AUTO_WRITE_BURST} at a time; projects already open are skipped. Works while Helm is running, even in the background.`
+          : "Add your Claude API key above to turn this on."}
+      </p>
+    </div>
   );
 }
 

@@ -1,0 +1,20 @@
+import { create } from "zustand";
+
+/** Auto-write: open new matching projects in background tabs and write their proposals. Kept on this PC. */
+const KEY = "helm.autowrite";
+
+/** At most this many projects are auto-opened from one live check, so a burst can't flood the tabs. */
+export const AUTO_WRITE_BURST = 8;
+
+interface AutoWriteStore {
+  enabled: boolean;
+  setEnabled: (enabled: boolean) => void;
+}
+
+export const useAutoWrite = create<AutoWriteStore>((set) => ({
+  enabled: localStorage.getItem(KEY) === "true",
+  setEnabled: (enabled) => {
+    localStorage.setItem(KEY, String(enabled));
+    set({ enabled });
+  },
+}));

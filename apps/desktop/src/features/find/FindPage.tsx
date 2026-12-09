@@ -1,6 +1,7 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { CheckCheck, CheckCircle2, List, Loader2, MessagesSquare, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { CheckCheck, CheckCircle2, Zap, List, Loader2, MessagesSquare, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/Button";
 import { Segmented } from "@/components/ui/Segmented";
 import { Select } from "@/components/ui/Select";
@@ -10,6 +11,7 @@ import { markAllSeen } from "@/services/projects";
 import { openExternal } from "@/services/windows";
 import { bucketOf, useFind } from "@/stores/find";
 import { useProposals } from "@/stores/proposals";
+import { useAutoWrite } from "@/stores/autoWrite";
 import { useTabs } from "@/stores/tabs";
 import type { Pipeline, SortOrder } from "@/types/project";
 import { activeFilterCount, FilterPanel } from "./FilterPanel";
@@ -169,6 +171,7 @@ function ListView() {
         <div className="flex items-center gap-4">
           <h1 className="text-xl font-semibold tracking-tight">Find projects</h1>
           <LiveIndicator />
+          <AutoWriteBadge />
           <div className="ml-auto flex items-center gap-2">
             <div className="relative w-[280px]">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-muted" />
@@ -399,5 +402,26 @@ function MarkAllSeen({ count }: { count: number }) {
       <CheckCheck />
       Mark all as seen
     </Button>
+  );
+}
+
+/** Shown next to Live while auto-write is on; clicking it opens the setting. */
+function AutoWriteBadge() {
+  const enabled = useAutoWrite((s) => s.enabled);
+  const navigate = useNavigate();
+  if (!enabled) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        localStorage.setItem("helm.settings.section", "claude");
+        navigate("/settings");
+      }}
+      title="New matching projects open in background tabs with their proposal being written. Click to change."
+      className="flex h-6 items-center gap-1 rounded-full border border-accent/30 bg-accent/10 px-2 text-[11.5px] font-medium text-accent hover:bg-accent/15"
+    >
+      <Zap className="size-3" />
+      Auto-write
+    </button>
   );
 }
