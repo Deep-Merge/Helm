@@ -28,7 +28,9 @@ const DEPTHS: { value: Effort; label: string }[] = [
 ];
 
 /** Claude key and model, the rules Claude writes by, and the portfolio it can point to. */
-export function WriterSettings({ ready }: { ready: boolean }) {
+export type WriterSection = "claude" | "rules" | "portfolio";
+
+export function WriterSettings({ ready, section }: { ready: boolean; section: WriterSection }) {
   const [s, setS] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,7 +54,7 @@ export function WriterSettings({ ready }: { ready: boolean }) {
 
   if (!s) {
     return (
-      <Panel className="mt-6">
+      <Panel>
         <PanelHeader title="AI writer" description={error ?? "Loading…"} />
       </Panel>
     );
@@ -60,9 +62,9 @@ export function WriterSettings({ ready }: { ready: boolean }) {
 
   return (
     <>
-      <ClaudePanel s={s} setS={setS} update={update} />
-      <RulesPanel s={s} update={update} />
-      <PortfolioPanel s={s} update={update} />
+      {section === "claude" && <ClaudePanel s={s} setS={setS} update={update} />}
+      {section === "rules" && <RulesPanel s={s} update={update} />}
+      {section === "portfolio" && <PortfolioPanel s={s} update={update} />}
       {error && <p className="mt-2 text-[12px] text-danger select-text">{error}</p>}
     </>
   );
@@ -101,34 +103,26 @@ function ClaudePanel({ s, setS, update }: { s: Settings; setS: (s: Settings) => 
   };
 
   return (
-    <Panel className="mt-6">
+    <Panel>
       <PanelHeader
         title="AI writer"
         description="Claude writes your proposal and 3 sharp strategic questions for each project. Ctrl+click a project to have it written in the background."
       />
 
       {/* API key */}
-      <div className="flex items-start justify-between gap-6 px-5 py-4">
-        <div className="min-w-0">
+      <div className="px-5 py-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <div className="flex items-center gap-2 text-[13px] font-medium">
             <KeyRound className="size-3.5 text-fg-muted" />
             Claude API key
           </div>
-          <div className="mt-1 flex items-center gap-2 text-[13px] text-fg-muted">
+          <div className="flex items-center gap-2 text-[12.5px] text-fg-muted">
             <StatusDot status={s.key_set ? "ok" : "warn"} />
             {s.key_set ? `Connected · key ending in ${s.key_hint}` : "Not set. Proposals can't be written until you add one."}
           </div>
-          <button
-            type="button"
-            onClick={() => void openExternal("https://console.anthropic.com/settings/keys")}
-            className="mt-1.5 inline-flex items-center gap-1 text-[12px] text-accent hover:underline"
-          >
-            Get a key at console.anthropic.com
-            <ExternalLink className="size-3" />
-          </button>
         </div>
         <form
-          className="flex shrink-0 items-center gap-2"
+          className="mt-3 flex items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             void save();
@@ -141,7 +135,7 @@ function ClaudePanel({ s, setS, update }: { s: Settings; setS: (s: Settings) => 
             placeholder={s.key_set ? "Paste a new key to replace it" : "sk-ant-…"}
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            className="w-72"
+            className="min-w-0 flex-1"
           />
           <Button size="sm" type="submit" disabled={busy || !value.trim()}>
             {busy ? <Loader2 className="animate-spin" /> : <Check />}
@@ -153,6 +147,14 @@ function ClaudePanel({ s, setS, update }: { s: Settings; setS: (s: Settings) => 
             </Button>
           )}
         </form>
+        <button
+          type="button"
+          onClick={() => void openExternal("https://console.anthropic.com/settings/keys")}
+          className="mt-2 inline-flex items-center gap-1 text-[12px] text-accent hover:underline"
+        >
+          Get a key at console.anthropic.com
+          <ExternalLink className="size-3" />
+        </button>
       </div>
       {keyError && <p className="-mt-2 px-5 pb-3 text-[12px] text-danger select-text">{keyError}</p>}
 
@@ -244,7 +246,7 @@ function QuestionFormatRow() {
 
 function RulesPanel({ s, update }: { s: Settings; update: Update }) {
   return (
-    <Panel className="mt-6">
+    <Panel>
       <PanelHeader
         title="Writing rules"
         description="Your instructions for every proposal and its questions. Claude follows these over its own defaults."
@@ -341,7 +343,7 @@ function PortfolioPanel({ s, update }: { s: Settings; update: Update }) {
   const remove = (i: number) => void update({ portfolio: s.portfolio.filter((_, j) => j !== i) });
 
   return (
-    <Panel className="mt-6">
+    <Panel>
       <PanelHeader
         title="Portfolio"
         description="Projects you've built. When one fits, Claude mentions it in a single specific line, which makes a proposal far more convincing."

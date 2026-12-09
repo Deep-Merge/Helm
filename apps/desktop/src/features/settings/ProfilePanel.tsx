@@ -12,7 +12,7 @@ export function ProfilePanel() {
   const dirty = value.trim() !== name;
 
   return (
-    <Panel className="mt-6">
+    <Panel>
       <PanelHeader title="You" description="Stored only on this PC." />
       <PanelRow label="Your name" help="Your own questions on clarification boards are shown first and marked with this name.">
         <form

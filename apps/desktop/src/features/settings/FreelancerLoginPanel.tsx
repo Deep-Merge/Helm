@@ -58,7 +58,7 @@ export function FreelancerLoginPanel({ ready }: { ready: boolean }) {
           : { dot: "warn" as const, text: "Saved (couldn't reach Freelancer to check)" };
 
   return (
-    <Panel className="mt-6">
+    <Panel>
       <PanelHeader
         title="Freelancer login"
         description="Lets Helm read project clarification boards. Helm only reads; it never posts or bids. Stored only on this PC."
