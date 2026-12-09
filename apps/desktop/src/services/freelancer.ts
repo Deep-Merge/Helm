@@ -39,6 +39,8 @@ export interface ClarificationBoard {
   count?: number;
   comments?: BoardComment[];
   users?: Record<string, BoardUser>;
+  /** The Freelancer account of the saved login. */
+  me?: string | null;
   /** "login_missing", "login_expired" or a message. */
   error?: string;
 }

@@ -60,8 +60,9 @@ async def fetch_board(freelancer_project_id: str, owner_id: int | None = None) -
             auth,
         )
         feed_list = feeds.get("comment_feeds") or []
+        me = freelancer_login.user_id(auth)
         if not feed_list:
-            return {"count": 0, "comments": [], "users": {}}
+            return {"count": 0, "comments": [], "users": {}, "me": me}
         feed = feed_list[0]
         owner = owner_id or (feed.get("thread") or {}).get("owner")
 
@@ -111,4 +112,4 @@ async def fetch_board(freelancer_project_id: str, owner_id: int | None = None) -
                 }
 
     comments.sort(key=lambda c: c.get("time") or 0, reverse=True)
-    return {"count": top.get("count", len(comments)), "comments": comments, "users": users}
+    return {"count": top.get("count", len(comments)), "comments": comments, "users": users, "me": me}

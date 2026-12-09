@@ -7,6 +7,7 @@ import { StatusDot } from "@/components/ui/StatusDot";
 import { api, errorMessage, openLogDir } from "@/services/api";
 import { useApi } from "@/stores/api";
 import { FreelancerLoginPanel } from "./FreelancerLoginPanel";
+import { ProfilePanel } from "./ProfilePanel";
 
 interface Health {
   ai_configured: boolean;
@@ -80,6 +81,7 @@ export function SettingsPage() {
         {error && <p className="border-t border-border px-5 py-3 text-[12px] text-danger select-text">{error}</p>}
       </Panel>
 
+      <ProfilePanel />
       <FreelancerLoginPanel ready={ready} />
 
       <Panel className="mt-6">
