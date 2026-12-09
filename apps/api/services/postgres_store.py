@@ -313,6 +313,110 @@ def mark_old_new_as_seen(user_id: str, posted_before: str) -> int:
         return cur.rowcount
 
 
+def get_helm_summary(user_id: str, days: int, tz: str) -> dict[str, Any]:
+    """Numbers for the desktop Analytics page, bucketed by the user's local calendar (IANA `tz`)."""
+    p = {"u": user_id, "days": days, "tz": tz}
+    local_today = "(now() AT TIME ZONE %(tz)s)::date"
+    range_start = f"(({local_today} - (%(days)s - 1))::timestamp AT TIME ZONE %(tz)s)"
+    prev_start = f"(({local_today} - (2 * %(days)s - 1))::timestamp AT TIME ZONE %(tz)s)"
+    today_start = f"({local_today}::timestamp AT TIME ZONE %(tz)s)"
+    submitted = "user_id = %(u)s AND status = 'submitted' AND submitted_at IS NOT NULL"
+
+    daily = fetch_all(
+        f"""
+        WITH d AS (
+          SELECT generate_series({local_today} - (%(days)s - 1), {local_today}, interval '1 day')::date AS day
+        ), s AS (
+          SELECT (submitted_at AT TIME ZONE %(tz)s)::date AS day, count(*) AS n
+          FROM user_project_status WHERE {submitted} AND submitted_at >= {range_start}
+          GROUP BY 1
+        ), f AS (
+          SELECT (first_seen_at AT TIME ZONE %(tz)s)::date AS day, count(*) AS n
+          FROM projects WHERE user_id = %(u)s AND first_seen_at >= {range_start}
+          GROUP BY 1
+        )
+        SELECT d.day::text AS date, COALESCE(s.n, 0)::int AS submitted, COALESCE(f.n, 0)::int AS found
+        FROM d LEFT JOIN s USING (day) LEFT JOIN f USING (day) ORDER BY d.day
+        """,
+        p,
+    )
+    totals = fetch_one(
+        f"""
+        SELECT
+          (SELECT count(*) FROM user_project_status WHERE {submitted} AND submitted_at >= {range_start})::int AS submitted,
+          (SELECT count(*) FROM user_project_status WHERE {submitted}
+             AND submitted_at >= {prev_start} AND submitted_at < {range_start})::int AS submitted_prev,
+          (SELECT count(*) FROM user_project_status WHERE {submitted} AND submitted_at >= {today_start})::int AS submitted_today,
+          (SELECT count(*) FROM projects WHERE user_id = %(u)s AND first_seen_at >= {today_start})::int AS found_today,
+          (SELECT min(first_seen_at) FROM projects WHERE user_id = %(u)s) AS data_since
+        """,
+        p,
+    ) or {}
+    # Projects still stored: posting hours, speed and skills come from these.
+    hourly = fetch_all(
+        f"""
+        SELECT h AS hour, COALESCE(n, 0)::int AS posted FROM generate_series(0, 23) h
+        LEFT JOIN (
+          SELECT extract(hour FROM first_seen_at AT TIME ZONE %(tz)s)::int AS h, count(*) AS n
+          FROM projects WHERE user_id = %(u)s AND first_seen_at >= {range_start} GROUP BY 1
+        ) x USING (h) ORDER BY h
+        """,
+        p,
+    )
+    speed = fetch_one(
+        f"""
+        SELECT count(*)::int AS n,
+          percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM ups.submitted_at - pr.first_seen_at) / 60) AS median_minutes,
+          (count(*) FILTER (WHERE ups.submitted_at - pr.first_seen_at <= interval '30 minutes'))::int AS within_30m
+        FROM projects pr
+        JOIN user_project_status ups
+          ON ups.user_id = pr.user_id AND ups.freelancer_project_id = pr.freelancer_project_id
+        WHERE pr.user_id = %(u)s AND ups.status = 'submitted' AND ups.submitted_at >= {range_start}
+          AND ups.submitted_at >= pr.first_seen_at
+        """,
+        p,
+    ) or {}
+    skills = fetch_all(
+        f"""
+        SELECT skill, count(*) FILTER (WHERE mine)::int AS submitted, count(*)::int AS found
+        FROM (
+          SELECT unnest(pr.skills) AS skill, COALESCE(ups.status::text = 'submitted', false) AS mine
+          FROM projects pr
+          LEFT JOIN user_project_status ups
+            ON ups.user_id = pr.user_id AND ups.freelancer_project_id = pr.freelancer_project_id
+          WHERE pr.user_id = %(u)s AND pr.first_seen_at >= {range_start}
+        ) t
+        GROUP BY skill HAVING count(*) FILTER (WHERE mine) > 0
+        ORDER BY 2 DESC, 3 DESC LIMIT 8
+        """,
+        p,
+    )
+    found_range = sum(d["found"] for d in daily)
+    submitted_found = fetch_one(
+        f"""
+        SELECT count(*)::int AS n FROM projects pr
+        JOIN user_project_status ups
+          ON ups.user_id = pr.user_id AND ups.freelancer_project_id = pr.freelancer_project_id
+        WHERE pr.user_id = %(u)s AND ups.status = 'submitted' AND pr.first_seen_at >= {range_start}
+        """,
+        p,
+    ) or {}
+    median = speed.get("median_minutes")
+    return {
+        "days": days,
+        "tz": tz,
+        "totals": {**totals, "found": found_range, "submitted_of_found": submitted_found.get("n", 0)},
+        "daily": daily,
+        "hourly": hourly,
+        "speed": {
+            "n": speed.get("n", 0),
+            "median_minutes": round(float(median), 1) if median is not None else None,
+            "within_30m": speed.get("within_30m", 0),
+        },
+        "skills": skills,
+    }
+
+
 def get_project_status_map(user_id: str) -> dict[str, str]:
     rows = fetch_all(
         """

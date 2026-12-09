@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, Query
+import asyncio
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from auth import AuthContext, get_auth
 from services import store
@@ -66,3 +68,22 @@ async def analytics_timeline(
         tz_offset_minutes=tz_offset,
         persistent=auth.persistent,
     )
+
+
+@router.get("/summary")
+async def analytics_summary(
+    days: int = Query(30, ge=1, le=365),
+    tz: str = Query("UTC", max_length=64),
+    auth: AuthContext = Depends(get_auth),
+):
+    """Everything the desktop Analytics page shows, in the user's local calendar."""
+    from zoneinfo import ZoneInfo
+
+    try:
+        ZoneInfo(tz)
+    except Exception:
+        tz = "UTC"
+    summary = await asyncio.to_thread(store.get_helm_summary, auth.user_id, days, tz, persistent=auth.persistent)
+    if summary is None:
+        raise HTTPException(status_code=501, detail="Analytics needs the Postgres database.")
+    return summary

@@ -405,3 +405,11 @@ def get_user_admin_summary(user_id: str):
 
 def list_users_with_summaries():
     return _backend().list_users_with_summaries()
+
+
+def get_helm_summary(user_id: str, days: int, tz: str, *, persistent: bool = False) -> dict[str, Any] | None:
+    """Analytics page numbers. Only the Postgres backend has them."""
+    backend = _backend(persistent)
+    if not hasattr(backend, "get_helm_summary"):
+        return None
+    return backend.get_helm_summary(user_id, days, tz)
