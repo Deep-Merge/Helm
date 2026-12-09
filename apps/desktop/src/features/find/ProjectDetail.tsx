@@ -83,7 +83,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
         {project.description || <span className="text-fg-muted">No description.</span>}
       </div>
 
-      <ClarificationBoard projectId={project.id} />
+      <ClarificationBoard projectId={project.id} title={project.title} />
 
       <div className="mt-8">
         {data ? (

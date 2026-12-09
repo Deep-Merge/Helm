@@ -1,33 +1,52 @@
-import { KeyRound, Loader2, MessagesSquare, RotateCw } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { Check, Copy, Download, KeyRound, Loader2, MessagesSquare, RotateCw } from "lucide-react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/Button";
+import { Segmented } from "@/components/ui/Segmented";
 import { useNow } from "@/hooks/useNow";
 import { longAge } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/services/api";
-import { useProfile } from "@/stores/profile";
 import { type BoardComment, type BoardUser, type ClarificationBoard as Board, getClarifications } from "@/services/freelancer";
+import { useProfile } from "@/stores/profile";
 
-/** The project's public Q&A, read with the Freelancer login from Settings. */
-export function ClarificationBoard({ projectId }: { projectId: string }) {
-  const [board, setBoard] = useState<Board | null>(null);
-  const [loading, setLoading] = useState(true);
+type View = "all" | "answered";
+const VIEW_KEY = "helm.board.view";
+
+/** Boards already loaded this session, so tabs and reopened projects keep them. */
+const cache = new Map<string, { board: Board; at: number }>();
+
+/** The project's public Q&A. Loads only when asked, with the Freelancer login from Settings. */
+export function ClarificationBoard({ projectId, title }: { projectId: string; title?: string }) {
+  const [entry, setEntry] = useState(() => cache.get(projectId) ?? null);
+  const [loading, setLoading] = useState(false);
+  const [view, setViewState] = useState<View>(() => (localStorage.getItem(VIEW_KEY) === "answered" ? "answered" : "all"));
+  const [copied, setCopied] = useState(false);
+  const myName = useProfile((s) => s.name);
   const navigate = useNavigate();
   const now = useNow(30_000);
 
-  const load = useCallback(() => {
+  const setView = (v: View) => {
+    localStorage.setItem(VIEW_KEY, v);
+    setViewState(v);
+  };
+
+  const load = () => {
     setLoading(true);
     getClarifications(projectId)
-      .then(setBoard)
-      .catch((e) => setBoard({ error: errorMessage(e) }))
+      .catch((e): Board => ({ error: errorMessage(e) }))
+      .then((board) => {
+        const next = { board, at: Date.now() };
+        if (!board.error) cache.set(projectId, next);
+        setEntry(next);
+      })
       .finally(() => setLoading(false));
-  }, [projectId]);
+  };
 
-  useEffect(load, [load]);
-
-  const myName = useProfile((s) => s.name);
+  const board = entry?.board;
   const users = board?.users ?? {};
+  const isClient = (userId: number) => !!users[String(userId)]?.is_client;
   // Yours: posted from the logged-in account, or under the name set in Settings.
   const isMine = (userId: number) => {
     if (board?.me && String(userId) === String(board.me)) return true;
@@ -40,23 +59,85 @@ export function ClarificationBoard({ projectId }: { projectId: string }) {
     });
   };
   const threadIsMine = (c: BoardComment) => isMine(c.user_id) || c.replies.some((r) => isMine(r.user_id));
-  // Your threads first; otherwise keep newest first.
-  const comments = [...(board?.comments ?? [])].sort((a, b) => Number(threadIsMine(b)) - Number(threadIsMine(a)));
+  const answered = (c: BoardComment) => c.replies.some((r) => isClient(r.user_id));
+
+  const all = board?.comments ?? [];
+  const answeredCount = all.filter(answered).length;
+  // Your threads first; otherwise newest first.
+  const shown = all
+    .filter((c) => view === "all" || answered(c))
+    .sort((a, b) => Number(threadIsMine(b)) - Number(threadIsMine(a)));
   const needsLogin = board?.error === "login_missing" || board?.error === "login_expired";
+
+  const copy = () => {
+    const nameOf = (id: number) => {
+      if (isMine(id) && myName) return `${myName} (you)`;
+      const u = users[String(id)];
+      const who = u ? `${u.name}${u.username ? ` @${u.username}` : ""}` : "Freelancer user";
+      return isClient(id) ? `${who} (client)` : who;
+    };
+    const stamp = (t: number) => new Date(t * 1000).toLocaleString();
+    const lines = [
+      `Clarification board${title ? `: ${title}` : ""}`,
+      view === "answered" ? `${shown.length} answered question${shown.length === 1 ? "" : "s"}` : `${shown.length} question${shown.length === 1 ? "" : "s"}`,
+      "",
+    ];
+    shown.forEach((c, i) => {
+      lines.push(`Q${i + 1}. ${nameOf(c.user_id)} · ${stamp(c.time)}`, c.message.trim());
+      for (const r of c.replies) lines.push("", `  ↳ ${nameOf(r.user_id)} · ${stamp(r.time)}`, ...r.message.trim().split("\n").map((l) => `    ${l}`));
+      lines.push("");
+    });
+    void writeText(lines.join("\n").trim()).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    });
+  };
 
   return (
     <section className="mt-8">
-      <div className="mb-3 flex items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <MessagesSquare className="size-4 text-fg-muted" />
         <h2 className="text-[14px] font-semibold">Clarification board</h2>
-        {comments.length > 0 && <span className="text-[12px] text-fg-muted tabular-nums">{board?.count ?? comments.length}</span>}
-        <Button size="sm" variant="ghost" className="ml-auto" onClick={load} disabled={loading} title="Reload the board">
-          {loading ? <Loader2 className="animate-spin" /> : <RotateCw />}
-        </Button>
+        {board && !board.error && <span className="text-[12px] text-fg-muted tabular-nums">{all.length}</span>}
+        {entry && !board?.error && (
+          <span className="text-[12px] text-fg-muted/70" title={new Date(entry.at).toLocaleString()}>
+            · loaded {longAge(new Date(entry.at).toISOString(), now)}
+          </span>
+        )}
+
+        <div className="ml-auto flex items-center gap-2">
+          {board && !board.error && all.length > 0 && (
+            <>
+              <Segmented
+                label="Which questions to show"
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: "all", label: `All ${all.length}` },
+                  { value: "answered", label: `Answered ${answeredCount}` },
+                ]}
+              />
+              <Button size="sm" onClick={copy} disabled={shown.length === 0} title="Copy the questions shown, with replies">
+                {copied ? <Check className="text-active" /> : <Copy />}
+                {copied ? "Copied" : "Copy"}
+              </Button>
+            </>
+          )}
+          {entry ? (
+            <Button size="sm" variant="ghost" onClick={load} disabled={loading} title="Load the board again">
+              {loading ? <Loader2 className="animate-spin" /> : <RotateCw />}
+            </Button>
+          ) : (
+            <Button size="sm" onClick={load} disabled={loading}>
+              {loading ? <Loader2 className="animate-spin" /> : <Download />}
+              Load board
+            </Button>
+          )}
+        </div>
       </div>
 
-      {loading && !board ? (
-        <p className="text-[13px] text-fg-muted">Loading…</p>
+      {!entry ? (
+        <p className="text-[13px] text-fg-muted">{loading ? "Loading…" : "Not loaded. Click Load board to read the questions from Freelancer."}</p>
       ) : needsLogin ? (
         <div className="flex items-center gap-3 rounded-md border border-border bg-surface px-4 py-3 text-[13px] text-fg-muted">
           <KeyRound className="size-4 shrink-0" />
@@ -71,11 +152,13 @@ export function ClarificationBoard({ projectId }: { projectId: string }) {
         </div>
       ) : board?.error ? (
         <p className="text-[13px] text-danger select-text">Couldn't load the board: {board.error}</p>
-      ) : comments.length === 0 ? (
+      ) : all.length === 0 ? (
         <p className="text-[13px] text-fg-muted">No questions yet.</p>
+      ) : shown.length === 0 ? (
+        <p className="text-[13px] text-fg-muted">The client hasn't answered any questions yet.</p>
       ) : (
         <ul className="flex flex-col gap-4">
-          {comments.map((c) => (
+          {shown.map((c) => (
             <li key={c.id} className={cn(threadIsMine(c) && "-mx-3 rounded-md border border-accent/30 bg-accent/[0.06] px-3 py-3")}>
               <Comment comment={c} user={users[String(c.user_id)]} now={now} mine={isMine(c.user_id)} myName={myName} />
               {c.replies.length > 0 && (
@@ -109,12 +192,10 @@ function Comment({ comment: c, user, now, small, mine, myName }: {
       <Avatar user={user} small={small} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-1.5 text-[12px]">
-          <span className="font-semibold text-fg text-[13px]">{(mine && myName) || user?.name || "Freelancer user"}</span>
+          <span className="text-[13px] font-semibold text-fg">{(mine && myName) || user?.name || "Freelancer user"}</span>
           {user?.username && <span className="text-fg-muted">@{user.username}</span>}
           {mine && <span className="rounded-full bg-accent px-1.5 text-[11px] font-medium text-canvas">You</span>}
-          {user?.is_client && (
-            <span className="rounded-full bg-accent/15 px-1.5 text-[11px] font-medium text-accent">Client</span>
-          )}
+          {user?.is_client && <span className="rounded-full bg-accent/15 px-1.5 text-[11px] font-medium text-accent">Client</span>}
           <span className="text-fg-muted" title={new Date(when).toLocaleString()}>
             · {longAge(when, now)}
           </span>
