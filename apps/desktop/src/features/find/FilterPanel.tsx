@@ -18,9 +18,16 @@ import {
   skillSuggestions,
   updatePreset,
 } from "@/services/projects";
+import { useFind } from "@/stores/find";
 import { EMPTY_FILTERS, type FindFilters } from "@/types/project";
 
-const same = (a: FindFilters, b: FindFilters) => JSON.stringify({ ...a, sort: "" }) === JSON.stringify({ ...b, sort: "" });
+const same = (a: FindFilters, b: FindFilters) => JSON.stringify({ ...a, sort: "", q: "" }) === JSON.stringify({ ...b, sort: "", q: "" });
+
+/** Edits not applied yet survive closing the panel, so they're never lost by accident. */
+let draft: FindFilters | null = null;
+
+/** Name of the preset the applied filters came from, so the panel can show when they differ. */
+const APPLIED_PRESET_KEY = "helm.filters.preset";
 
 /** Edits a copy of the filters; nothing changes until Apply. */
 export function FilterPanel({ value, onApply, onClose }: {
@@ -28,7 +35,11 @@ export function FilterPanel({ value, onApply, onClose }: {
   onApply: (f: FindFilters) => void;
   onClose: () => void;
 }) {
-  const [f, setF] = useState<FindFilters>(value);
+  const [f, setF] = useState<FindFilters>(() => (draft && !same(draft, value) ? draft : value));
+  const dirty = !same(f, value);
+  useEffect(() => {
+    draft = dirty ? f : null;
+  }, [f, dirty]);
   const set = <K extends keyof FindFilters>(key: K, v: FindFilters[K]) => setF((prev) => ({ ...prev, [key]: v }));
   const [skills, setSkills] = useState<Suggestion[]>([]);
   const [countries, setCountries] = useState<Suggestion[]>([]);
@@ -52,9 +63,11 @@ export function FilterPanel({ value, onApply, onClose }: {
 
   useEffect(() => {
     void reloadPresets().then((list) => {
-      // If the current filters are exactly a preset, treat that preset as loaded.
+      // The preset the applied filters match, or the one they were last applied from (then shown as Edited).
       const match = list?.find((p) => same(p.filters, value));
-      if (match) setLoaded(match.name);
+      const applied = localStorage.getItem(APPLIED_PRESET_KEY);
+      const name = match?.name ?? (list?.some((p) => p.name === applied) ? applied : null);
+      setLoaded((cur) => cur ?? name);
     });
     skillSuggestions().then(setSkills).catch(() => undefined);
     countrySuggestions().then(setCountries).catch(() => undefined);
@@ -63,6 +76,23 @@ export function FilterPanel({ value, onApply, onClose }: {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pt-1 pb-4">
+        {dirty && (
+          <div className="flex items-center gap-2 rounded-md border border-warning/35 bg-warning/[0.07] px-3 py-2 text-[12px]">
+            <span className="size-1.5 shrink-0 rounded-full bg-warning" />
+            <span className="flex-1 text-fg/85">Changes not applied yet. Press Apply to use them on Find projects.</span>
+            <button
+              type="button"
+              onClick={() => {
+                setF(value);
+                draft = null;
+              }}
+              className="shrink-0 text-fg-muted hover:text-fg hover:underline"
+            >
+              Discard
+            </button>
+          </div>
+        )}
+
         <Presets
           presets={presets}
           error={presetError}
@@ -75,6 +105,14 @@ export function FilterPanel({ value, onApply, onClose }: {
           }}
           reload={reloadPresets}
           setLoaded={setLoaded}
+          onUpdated={async (name, filters) => {
+            // Updating the preset you're editing also applies it, so Find projects uses it straight away.
+            localStorage.setItem(APPLIED_PRESET_KEY, name);
+            draft = null;
+            await useFind.getState().applyFilters({ ...filters, q: value.q, sort: value.sort });
+            setF({ ...filters, q: value.q, sort: value.sort });
+            setLoaded(name);
+          }}
         />
 
         <Field label={`Skills${f.skills.length ? ` (${f.skills.length})` : ""}`} help="Show projects with any of these skills. Start typing to pick from known skills.">
@@ -166,7 +204,7 @@ export function FilterPanel({ value, onApply, onClose }: {
           variant="ghost"
           size="sm"
           onClick={() => {
-            setF({ ...EMPTY_FILTERS, sort: f.sort });
+            setF({ ...EMPTY_FILTERS, sort: f.sort, q: f.q });
             setLoaded(null);
           }}
         >
@@ -176,7 +214,16 @@ export function FilterPanel({ value, onApply, onClose }: {
           <Button size="sm" onClick={onClose}>
             Cancel
           </Button>
-          <Button size="sm" variant="primary" onClick={() => onApply(f)}>
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => {
+              if (loaded) localStorage.setItem(APPLIED_PRESET_KEY, loaded);
+              else localStorage.removeItem(APPLIED_PRESET_KEY);
+              draft = null;
+              onApply(f);
+            }}
+          >
             Apply
           </Button>
         </div>
@@ -189,7 +236,7 @@ export function FilterPanel({ value, onApply, onClose }: {
  * Filters saved in the account. Click one to load it. When you change a loaded preset,
  * it offers "Update" (save the changes into it) and "Revert". Each preset can be renamed or deleted.
  */
-function Presets({ presets, error, setError, current, loaded, onLoad, reload, setLoaded }: {
+function Presets({ presets, error, setError, current, loaded, onLoad, reload, setLoaded, onUpdated }: {
   presets: Preset[] | null;
   error: string | null;
   setError: (e: string | null) => void;
@@ -198,6 +245,7 @@ function Presets({ presets, error, setError, current, loaded, onLoad, reload, se
   onLoad: (p: Preset) => void;
   reload: () => Promise<Preset[] | null>;
   setLoaded: (name: string | null) => void;
+  onUpdated: (name: string, filters: FindFilters) => Promise<void>;
 }) {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
@@ -221,7 +269,10 @@ function Presets({ presets, error, setError, current, loaded, onLoad, reload, se
   };
 
   const update = (p: Preset) =>
-    void run(p.id, () => updatePreset(p.name, current), () => {
+    void run(p.id, async () => {
+      await updatePreset(p.name, current);
+      await onUpdated(p.name, current);
+    }, () => {
       setFlash(p.name);
       window.setTimeout(() => setFlash((x) => (x === p.name ? null : x)), 1800);
     });
@@ -239,7 +290,7 @@ function Presets({ presets, error, setError, current, loaded, onLoad, reload, se
   };
 
   return (
-    <Field label="Saved filters" help={error ?? "Click one to load it. Change it and press Update to save the changes into it."}>
+    <Field label="Saved filters" help={error ?? "Click one to load it. Change it and press Update to save the changes into it and use it."}>
       <ul className="flex flex-col gap-1.5">
         {presets.map((p) => {
           const matches = same(p.filters, current);
@@ -324,7 +375,7 @@ function Presets({ presets, error, setError, current, loaded, onLoad, reload, se
                           <Pencil />
                         </IconButton>
                         {!matches && (
-                          <IconButton label={`Save the current settings into ${p.name}`} onClick={() => update(p)}>
+                          <IconButton label={`Save the current settings into ${p.name} and apply them`} onClick={() => update(p)}>
                             <Save />
                           </IconButton>
                         )}
@@ -340,14 +391,14 @@ function Presets({ presets, error, setError, current, loaded, onLoad, reload, se
               {/* A loaded preset that was changed: save the changes into it, or go back. */}
               {edited && !isBusy && (
                 <div className="flex items-center gap-2 border-t border-warning/25 px-2.5 py-1.5">
-                  <span className="flex-1 text-[11.5px] text-fg-muted">You changed this preset's settings.</span>
-                  <Button size="sm" variant="ghost" onClick={() => onLoad(p)} title="Undo the changes">
+                  <span className="flex-1 text-[11.5px] text-fg-muted">The settings below differ from this preset.</span>
+                  <Button size="sm" variant="ghost" onClick={() => onLoad(p)} title="Load this preset's saved settings into the form">
                     <RotateCcw />
-                    Revert
+                    Use preset
                   </Button>
-                  <Button size="sm" variant="accent" onClick={() => update(p)} title={`Save the changes into ${p.name}`}>
+                  <Button size="sm" variant="accent" onClick={() => update(p)} title={`Save the changes into ${p.name} and apply them`}>
                     <Save />
-                    Update
+                    Update preset
                   </Button>
                 </div>
               )}
