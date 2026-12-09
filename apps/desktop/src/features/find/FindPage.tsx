@@ -2,6 +2,7 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { CheckCircle2, List, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Segmented } from "@/components/ui/Segmented";
 import { Select } from "@/components/ui/Select";
 import { projectDetailsText } from "@/lib/copy-details";
 import { cn } from "@/lib/utils";
@@ -116,7 +117,7 @@ function tabClass(selected: boolean) {
 }
 
 function ListView() {
-  const { filters, pipeline, counts, setPipeline, applyFilters } = useFind();
+  const { filters, filtersOn, setFiltersOn, pipeline, counts, setPipeline, applyFilters } = useFind();
   const [showFilters, setShowFilters] = useState(false);
   const [q, setQ] = useState(filters.q);
   const search = useRef<HTMLInputElement>(null);
@@ -179,10 +180,25 @@ function ListView() {
               ]}
               className="w-[110px]"
             />
-            <Button variant={showFilters || filterCount ? "secondary" : "ghost"} onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>
+            <Segmented
+              label="Filter"
+              value={filtersOn ? "on" : "off"}
+              onChange={(v) => setFiltersOn(v === "on")}
+              options={[
+                { value: "on", label: "Apply filter" },
+                { value: "off", label: "No filter" },
+              ]}
+            />
+            <Button
+              variant={showFilters || (filtersOn && filterCount) ? "secondary" : "ghost"}
+              onClick={() => setShowFilters((v) => !v)}
+              aria-expanded={showFilters}
+              className={cn(!filtersOn && "opacity-60")}
+              title={filtersOn ? undefined : "Filter is switched off; edits apply when you switch it back on"}
+            >
               <SlidersHorizontal />
               Filters
-              {filterCount > 0 && <span className="text-[11px] text-accent tabular-nums">{filterCount}</span>}
+              {filtersOn && filterCount > 0 && <span className="text-[11px] text-accent tabular-nums">{filterCount}</span>}
             </Button>
           </div>
         </div>

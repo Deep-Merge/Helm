@@ -18,8 +18,18 @@ export function bucketOf(status: string): Bucket {
 
 const ZERO: Counts = { all: 0, new: 0, seen: 0, submitted: 0 };
 
+const FILTERS_ON_KEY = "helm.find.filtersOn";
+
+/** With the filter switched off only search and sort apply; the saved filter is kept. */
+function effective(filters: FindFilters, on: boolean): FindFilters {
+  return on ? filters : { ...EMPTY_FILTERS, q: filters.q, sort: filters.sort };
+}
+
 interface FindStore {
   filters: FindFilters;
+  /** Apply the filter (true) or show every project (false). */
+  filtersOn: boolean;
+  setFiltersOn: (on: boolean) => void;
   pipeline: Pipeline;
   projects: Project[];
   counts: Counts;
@@ -68,8 +78,8 @@ export const useFind = create<FindStore>((set, get) => {
   };
 
   const fetchFirstPage = async () => {
-    const { filters, pipeline, selectedId, projects: shown, page: loadedPages } = get();
-    const res = await listFind(filters, pipeline, 1);
+    const { filters, filtersOn, pipeline, selectedId, projects: shown, page: loadedPages } = get();
+    const res = await listFind(effective(filters, filtersOn), pipeline, 1);
     let projects = res.projects;
     // Keep what was already loaded below page 1 (new arrivals push items down).
     if (loadedPages > 1) {
@@ -117,6 +127,13 @@ export const useFind = create<FindStore>((set, get) => {
 
   return {
     filters: EMPTY_FILTERS,
+    filtersOn: localStorage.getItem(FILTERS_ON_KEY) !== "false",
+    setFiltersOn: (filtersOn) => {
+      if (filtersOn === get().filtersOn) return;
+      localStorage.setItem(FILTERS_ON_KEY, String(filtersOn));
+      set({ filtersOn, projects: [], page: 1, selectedId: null, loading: true });
+      void refresh();
+    },
     pipeline: "new",
     projects: [],
     counts: ZERO,
@@ -161,11 +178,11 @@ export const useFind = create<FindStore>((set, get) => {
     refresh,
 
     loadMore: async () => {
-      const { page, totalPages, filters, pipeline, loadingMore } = get();
+      const { page, totalPages, filters, filtersOn, pipeline, loadingMore } = get();
       if (loadingMore || page >= totalPages) return;
       set({ loadingMore: true });
       try {
-        const res = await listFind(filters, pipeline, page + 1);
+        const res = await listFind(effective(filters, filtersOn), pipeline, page + 1);
         const ids = new Set(get().projects.map((p) => p.id));
         set({
           projects: [...get().projects, ...res.projects.filter((p) => !ids.has(p.id))],
