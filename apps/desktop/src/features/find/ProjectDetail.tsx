@@ -103,6 +103,34 @@ type CopyWhat = "details" | "link";
 /** Fired by the C / D shortcuts; the matching tab's header copies and shows "Copied". */
 export const COPY_EVENT = "helm:copy";
 
+/** Exact time Freelancer says the project was posted, e.g. "Today 11:40:15 PM". */
+function PostedStamp({ p, now }: { p: Project; now: number }) {
+  const exact = Boolean(p.freelancer_posted_at);
+  const at = new Date(postedAt(p));
+  const day = new Date(now);
+  day.setHours(0, 0, 0, 0);
+  const diffDays = Math.round((day.getTime() - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000);
+  const date =
+    diffDays === 0
+      ? "Today"
+      : diffDays === 1
+        ? "Yesterday"
+        : at.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(at.getFullYear() !== day.getFullYear() && { year: "numeric" }) });
+  const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
+  const fresh = now - at.getTime() < 3_600_000;
+  return (
+    <span
+      className={`mt-[3px] ml-auto shrink-0 rounded-md border px-2 py-1 text-[12px] leading-none font-medium whitespace-nowrap tabular-nums select-text ${
+        fresh ? "border-active/30 bg-active/10 text-active" : "border-border text-fg-muted"
+      }`}
+      title={exact ? `Posted on Freelancer: ${at.toLocaleString()}` : `Freelancer gave no post time; first seen by Helm: ${at.toLocaleString()}`}
+    >
+      {date} {time}
+      {!exact && " (seen)"}
+    </span>
+  );
+}
+
 function Header({ project: p, details }: { project: Project; details: ProjectDetails | null }) {
   const now = useNow(5_000);
   const setStatus = useFind((s) => s.setStatus);
@@ -149,6 +177,7 @@ function Header({ project: p, details }: { project: Project; details: ProjectDet
         >
           {copied === "details" ? <Check className="text-active" /> : <ClipboardList />}
         </Button>
+        <PostedStamp p={p} now={now} />
       </div>
       <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-fg-muted tabular-nums">
         <Flag code={p.client_country_flag} />
