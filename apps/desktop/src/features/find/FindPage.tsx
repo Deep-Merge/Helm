@@ -3,8 +3,8 @@ import { CheckCheck, CheckCircle2, Zap, List, Loader2, MessagesSquare, Search, S
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/Button";
-import { Segmented } from "@/components/ui/Segmented";
 import { Select } from "@/components/ui/Select";
+import { Switch } from "@/components/ui/Switch";
 import { projectDetailsText } from "@/lib/copy-details";
 import { cn } from "@/lib/utils";
 import { markAllSeen } from "@/services/projects";
@@ -169,64 +169,63 @@ function ListView() {
     <div className="relative flex h-full flex-col">
       <div className="mx-auto w-full max-w-[1100px] px-6 pt-5">
         <div className="flex items-center gap-4">
-          <h1 className="text-xl font-semibold tracking-tight">Find projects</h1>
+          <h1 className="text-xl font-semibold tracking-tight whitespace-nowrap">Find projects</h1>
           <LiveIndicator />
           <AutoWriteBadge />
-          <div className="ml-auto flex items-center gap-2">
-            <div className="relative w-[280px]">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-muted" />
-              <input
-                ref={search}
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())}
-                placeholder="Search projects  /"
-                aria-label="Search projects"
-                className="h-8 w-full rounded-sm border border-border bg-canvas pr-7 pl-8 text-[13px] select-text placeholder:text-fg-muted/60 focus:border-accent focus:outline-none"
-              />
-              {q && (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={() => setQ("")}
-                  className="absolute top-1/2 right-2 -translate-y-1/2 text-fg-muted hover:text-fg"
-                >
-                  <X className="size-3.5" />
-                </button>
-              )}
-            </div>
-            <Select<SortOrder>
-              aria-label="Sort"
-              value={filters.sort}
-              onValueChange={(sort) => void applyFilters({ ...filters, q, sort })}
-              options={[
-                { value: "newest", label: "Newest" },
-                { value: "price_desc", label: "Budget ↓" },
-                { value: "price_asc", label: "Budget ↑" },
-              ]}
-              className="w-[110px]"
+        </div>
+
+        <div className="mt-4 flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-muted" />
+            <input
+              ref={search}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())}
+              placeholder="Search projects  /"
+              aria-label="Search projects"
+              className="h-8 w-full rounded-sm border border-border bg-canvas pr-7 pl-8 text-[13px] select-text placeholder:text-fg-muted/60 focus:border-accent focus:outline-none"
             />
-            <Segmented
-              label="Filter"
-              value={filtersOn ? "on" : "off"}
-              onChange={(v) => setFiltersOn(v === "on")}
-              options={[
-                { value: "on", label: "Apply filter" },
-                { value: "off", label: "No filter" },
-              ]}
-            />
-            <Button
-              variant={showFilters || (filtersOn && filterCount) ? "secondary" : "ghost"}
-              onClick={() => setShowFilters((v) => !v)}
-              aria-expanded={showFilters}
-              className={cn(!filtersOn && "opacity-60")}
-              title={filtersOn ? undefined : "Filter is switched off; edits apply when you switch it back on"}
-            >
-              <SlidersHorizontal />
-              Filters
-              {filtersOn && filterCount > 0 && <span className="text-[11px] text-accent tabular-nums">{filterCount}</span>}
-            </Button>
+            {q && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setQ("")}
+                className="absolute top-1/2 right-2 -translate-y-1/2 text-fg-muted hover:text-fg"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
           </div>
+          <Select<SortOrder>
+            aria-label="Sort"
+            value={filters.sort}
+            onValueChange={(sort) => void applyFilters({ ...filters, q, sort })}
+            options={[
+              { value: "newest", label: "Newest" },
+              { value: "price_desc", label: "Budget ↓" },
+              { value: "price_asc", label: "Budget ↑" },
+            ]}
+            className="w-[110px]"
+          />
+          <label
+            className="flex h-8 cursor-pointer items-center gap-2 rounded-sm px-2 text-[12px] whitespace-nowrap text-fg-muted select-none hover:text-fg"
+            title={filtersOn ? "Showing only projects that match your filters" : "Showing all projects"}
+          >
+            <Switch aria-label="Use filters" checked={filtersOn} onCheckedChange={setFiltersOn} />
+            {filtersOn ? "Filtered" : "All"}
+          </label>
+          <Button
+            variant={showFilters || (filtersOn && filterCount) ? "secondary" : "ghost"}
+            onClick={() => setShowFilters((v) => !v)}
+            aria-expanded={showFilters}
+            className={cn(!filtersOn && "opacity-60")}
+            title={filtersOn ? undefined : "Filter is switched off; edits apply when you switch it back on"}
+          >
+            <SlidersHorizontal />
+            Filters
+            {filtersOn && filterCount > 0 && <span className="text-[11px] text-accent tabular-nums">{filterCount}</span>}
+          </Button>
         </div>
 
         <div role="tablist" aria-label="Project status" className="mt-4 mb-3 flex gap-1">
@@ -417,10 +416,10 @@ function AutoWriteBadge() {
         localStorage.setItem("helm.settings.section", "claude");
         navigate("/settings");
       }}
-      title="New matching projects open in background tabs with their proposal being written. Click to change."
-      className="flex h-6 items-center gap-1 rounded-full border border-accent/30 bg-accent/10 px-2 text-[11.5px] font-medium text-accent hover:bg-accent/15"
+      title="Auto-write is on: new matching projects open in background tabs with their proposal being written. Click to change."
+      className="flex items-center gap-1.5 text-[12px] whitespace-nowrap text-fg/80 transition-colors hover:text-fg"
     >
-      <Zap className="size-3" />
+      <Zap className="size-3 fill-accent text-accent" />
       Auto-write
     </button>
   );
