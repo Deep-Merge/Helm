@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
 
 import anthropic
@@ -51,7 +52,9 @@ For each project you get, produce the bid package the client will see: a proposa
 
 Before writing, work out silently what the client really wants, the business goal behind the post, the client's mood (rushed, technical, vague, budget-driven), and the one risk a junior bidder would miss. Let that shape the words; never list the analysis.
 
-The freelancer's own rules below are the authority on tone, length, structure and wording. Follow them exactly, and where they conflict with anything else here, the freelancer's rules win.
+The client's own application instructions come first, above everything else including the freelancer's rules. Many posts screen bidders: "start your proposal with the word X", "include the code word X", "answer this question". If the post asks for a word or phrase at the start, the proposal must begin with that exact word or phrase, written exactly as the client wrote it, before any greeting. If it asks you to answer a question, answer it directly and clearly in the proposal. Missing these gets the bid rejected unread.
+
+Apart from that, the freelancer's own rules below are the authority on tone, length, structure and wording. Follow them exactly, and where they conflict with anything else here except the client's application instructions, the freelancer's rules win.
 
 <proposal_rules>
 {proposal_rules}
@@ -63,10 +66,10 @@ The freelancer's own rules below are the authority on tone, length, structure an
 
 {portfolio}
 
-Price (bid_amount): the honest market price a strong senior developer would charge to deliver this exact scope end to end, in the project's own currency, as a clean whole number. Don't compute it from a fixed rate, don't undercut, and don't pad. For hourly projects give the hourly rate. If the client's budget is clearly too low, still quote fairly and say so in risk_notes.
-Delivery (delivery_days): the real number of calendar days to build, test, deploy and do one revision round for this scope - small fixes take days, real products take weeks.
+Price (bid_amount): the freelancer is building their reputation on Freelancer.com, so price a little below the middle of the client's budget range - about 40% of the way from the minimum to the maximum - in the project's own currency, as a clean round number. For hourly projects, give an hourly rate a little below the middle of the hourly range. If no budget is given, quote a modest, fair price for the scope. Never bid above the client's maximum. If the budget is clearly too low for the scope, still stay in the range and say so in risk_notes.
+Delivery (delivery_days): the freelancer builds with Claude and AI-assisted tooling, so they deliver noticeably faster than a typical freelancer. Estimate about two-thirds of what a conventional developer would quote, while still allowing for testing, deployment and one revision round. Small fixes take a day or two; real products take a couple of weeks, not months.
 Clarification board: if other freelancers' questions and the client's answers are included, use what the client said and don't ask questions that were already answered.
-Never invent facts about the client or claim experience that isn't in the portfolio or the rules."""
+Never invent facts about the client, and never state personal facts about the freelancer (location, years of experience, team size, education, past clients) or claim experience that isn't in the rules or the portfolio."""
 
 
 def _portfolio_block(items: list[dict[str, Any]]) -> str:
@@ -122,6 +125,68 @@ def _board_text(project: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+_SKIP_WORDS = {"a", "an", "the", "your", "my", "this", "that", "hi", "hello", "dear", "following", "word", "phrase", "it"}
+_TOKEN = r"(?:[\"'“‘«]([^\"'”’»\n]{1,40})[\"'”’»]|([A-Za-z0-9][A-Za-z0-9_#&-]{1,30}))"
+_KEYWORD_PATTERNS = [
+    # "Start your proposal with the word PROPHOTO", "begin your bid with: 'blue'"
+    ("start", re.compile(
+        r"\b(?:start|begin|open)\s+(?:your|the|each)?\s*(?:proposal|bid|application|response|reply|message|cover letter)s?\s+"
+        r"(?:with|using)\s+(?:the\s+)?(?:word|phrase|keyword|key word|code ?word|code|text)?\s*[:\-]?\s*" + _TOKEN, re.I)),
+    # "The first word of your proposal must be PROPHOTO"
+    ("start", re.compile(
+        r"\bfirst\s+(?:word|line)\s+(?:of\s+(?:your|the)\s+(?:proposal|bid|application|message)\s+)?(?:must|should|has to)\s+be\s*[:\-]?\s*" + _TOKEN, re.I)),
+    # "Write the word PROPHOTO at the top / at the beginning"
+    ("start", re.compile(
+        r"\b(?:write|type|put|use|add)\s+(?:the\s+)?(?:word|phrase|keyword|code ?word)\s*[:\-]?\s*" + _TOKEN +
+        r"\s+(?:at\s+the\s+(?:start|beginning|top)|first|as\s+the\s+first\s+word)", re.I)),
+    # "Include the word PROPHOTO in your proposal", "mention the code word X"
+    ("include", re.compile(
+        r"\b(?:include|mention|write|type|put|use|add)\s+(?:the\s+)?(?:word|phrase|keyword|key word|code ?word|code)\s*[:\-]?\s*" + _TOKEN, re.I)),
+]
+
+
+def client_keyword(description: str) -> tuple[str, str] | None:
+    """The word or phrase the client requires in bids, and whether it must come first ("start") or anywhere ("include")."""
+    text = description or ""
+    for mode, pattern in _KEYWORD_PATTERNS:
+        for m in pattern.finditer(text):
+            word = (m.group(1) or m.group(2) or "").strip().strip(".,;:!?")
+            if word and word.lower() not in _SKIP_WORDS:
+                return word, mode
+    return None
+
+
+def _ensure_keyword(proposal: str, keyword: tuple[str, str] | None) -> str:
+    """Guarantee the client's required word is there; for "start", it must be the very first thing."""
+    if not keyword:
+        return proposal
+    word, mode = keyword
+    body = proposal.lstrip()
+    if mode == "start":
+        if body.lower().startswith(word.lower()):
+            return body
+    elif word.lower() in body.lower():
+        return body
+    return f"{word}\n\n{body}"
+
+
+def _fit_budget(amount: int | None, project: dict[str, Any]) -> int | None:
+    """Keep the bid a little below the middle of the client's range (the freelancer is new on Freelancer.com)."""
+    try:
+        lo = float(project.get("budget_min") or 0)
+        hi = float(project.get("budget_max") or 0)
+    except (TypeError, ValueError):
+        return amount
+    if not (lo > 0 and hi > lo):
+        return amount
+    mid = lo + (hi - lo) / 2
+    if amount is not None and lo <= amount <= mid:
+        return amount
+    target = lo + (hi - lo) * 0.4
+    step = 1 if target < 50 else 5 if target < 500 else 10 if target < 5000 else 50
+    return int(max(lo, round(target / step) * step))
+
+
 def user_message(project: dict[str, Any], direction: str | None) -> str:
     sign = project.get("bid_currency_sign") or "$"
     code = project.get("bid_currency_code") or "USD"
@@ -136,6 +201,11 @@ def user_message(project: dict[str, Any], direction: str | None) -> str:
         avg = f", average bid {sign}{round(float(project['bid_avg']))}" if project.get("bid_avg") else ""
         facts.append(f"Bids so far: {project['bid_count']}{avg}")
     parts = ["<project>", *facts, "", "Description:", (project.get("description") or "").strip(), "</project>"]
+    keyword = client_keyword(project.get("description") or "")
+    if keyword:
+        word, mode = keyword
+        where = "begin with exactly" if mode == "start" else "include exactly"
+        parts += ["", f"<client_requirement>The client screens bids: the proposal must {where}: {word}</client_requirement>"]
     board = _board_text(project)
     if board:
         parts += ["", "<clarification_board>", board, "</clarification_board>"]
@@ -232,8 +302,11 @@ async def write_bid(project: dict[str, Any], direction: str | None = None) -> tu
         days = max(1, int(data.get("delivery_days") or 0)) or None
     except (TypeError, ValueError):
         days = None
+    keyword = client_keyword(project.get("description") or "")
+    amount = _fit_budget(amount, project)
     return {
-        "proposal": (data.get("proposal") or "").strip(),
+        "proposal": _ensure_keyword((data.get("proposal") or "").strip(), keyword),
+        "client_keyword": keyword[0] if keyword else None,
         "questions": questions[:QUESTION_COUNT],
         "bid_amount": amount,
         "delivery_days": days,
