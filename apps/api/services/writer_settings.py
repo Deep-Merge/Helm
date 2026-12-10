@@ -55,21 +55,26 @@ DEFAULT_EFFORT = "medium"
 
 DEFAULT_PROPOSAL_RULES = """I'm a senior Australian full-stack software engineer (React, Next.js, Node, Python, PHP/Laravel, C#/.NET, AI integrations) who builds fast with AI-assisted tooling.
 Good fits for me: developing web apps, desktop programs and backend software, APIs and integrations, automation, and debugging or fixing errors in existing code.
-Write like me typing a real note to a client: plain, warm, direct, human.
-Start with "Hi," (after the client's required word, if the post asks for one) and open with what caught your attention or the real goal behind the project - never a template line like "I've reviewed your requirements" or "I am excited".
-Show you understand WHY they're building it, not just the feature list.
-Describe the approach in first person as short, concrete steps ("I'd start by..., then..."), the way I'd explain it on a call. Fold the one real risk into a step instead of announcing it.
-Don't name past projects unless the client asks for past work. Otherwise just say plainly that I have real, hands-on experience with exactly what they need.
-Under 1,300 characters (about 130-190 words), 3-4 short paragraphs, plain text only: no markdown, bullets or emojis. Use contractions and vary sentence length.
-Never mention price, fees, quotes, extra or monthly costs in the proposal - I discuss money later in chat.
+Write like me typing a real note to one client: plain, warm, direct and confident. Simple but professional, never stiff.
+Start with "Hi," on its own line (after the client's required word, if the post asks for one).
+The first two lines matter most: say their situation in their own words, then name the heart of the problem - the likely cause, or the part that usually goes wrong. Show I understand WHY they need it, not just the feature list.
+Then the plan in plain future tense ("First I'll..., then I'll..., before handing over I'll..."), naming their actual tools and setup. The smaller the job, the shorter the plan.
+One line of proof and availability, like "I've done a lot of X like this, and I can start right away." Don't name past projects unless the client asks for past work.
+If the post asks bidders to include things (timeline, availability, experience, device, a price), answer each one briefly and plainly.
+End with one sharp question only an expert would ask - ideally an either/or about their setup - then a short invite like "Message me and we can go through it."
+Money: only if the post asks for a price, state my bid in one plain line. Never mention extra, monthly or later fees, or quotes for other work.
+600-1,000 characters for most jobs, never over 1,300. Short paragraphs, plain text only: no markdown, bullets or emojis. Use contractions.
 Never write "Please" - always "Pls".
-No buzzwords or AI phrases: no "leverage", "seamless", "robust", "cutting-edge", "delve", "I am the perfect fit", "look no further".
-Close with one sharp question (the most important thing I need to know), then one short line saying I can start right away and am happy to talk in chat (vary the wording), then a final line that says only "Thanks" - no name after it."""
+No buzzwords or AI phrases: no "leverage", "seamless", "robust", "cutting-edge", "delve", "I'd love to", "I am the perfect fit", "look no further", "with over N years of experience"."""
 
-DEFAULT_QUESTION_RULES = """Exactly 2 questions (the single most important question goes at the end of the proposal instead; don't repeat it here).
-Each one specific to this project and the kind of question that makes the client think "this person gets it".
+DEFAULT_QUESTION_RULES = """Each one specific to this project and the kind of question that makes the client think "this person gets it".
 Each should uncover a missing requirement that changes how the work is done: scope, data, access, integrations, timeline, or the business priority.
+Don't repeat the question that ends the proposal.
 One short sentence each. No numbering, no preamble."""
+
+QUESTION_COUNTS = (1, 2, 3, 4)
+DEFAULT_QUESTION_COUNT = 3
+_NAME_LIMIT = 40
 
 _TEXT_LIMIT = 8000
 _PORTFOLIO_LIMIT = 60
@@ -134,6 +139,9 @@ def settings() -> dict[str, Any]:
         "proposal_rules": data.get("proposal_rules") or DEFAULT_PROPOSAL_RULES,
         "question_rules": data.get("question_rules") or DEFAULT_QUESTION_RULES,
         "portfolio": data.get("portfolio") or [],
+        "question_count": data.get("question_count") if data.get("question_count") in QUESTION_COUNTS else DEFAULT_QUESTION_COUNT,
+        # Name under "Thanks," in every proposal; empty means sign off with "Thanks" only.
+        "sign_name": str(data.get("sign_name") or "").strip(),
     }
 
 
@@ -146,6 +154,7 @@ def public() -> dict[str, Any]:
         **settings(),
         "models": MODELS,
         "defaults": {"proposal_rules": DEFAULT_PROPOSAL_RULES, "question_rules": DEFAULT_QUESTION_RULES},
+        "question_counts": list(QUESTION_COUNTS),
     }
 
 
@@ -176,6 +185,10 @@ def update(patch: dict[str, Any]) -> None:
             text = str(patch[field]).strip()[:_TEXT_LIMIT]
             # Empty means "back to the default".
             data[field] = text or None
+    if patch.get("question_count") in QUESTION_COUNTS:
+        data["question_count"] = patch["question_count"]
+    if "sign_name" in patch and patch["sign_name"] is not None:
+        data["sign_name"] = " ".join(str(patch["sign_name"]).split())[:_NAME_LIMIT]
     if isinstance(patch.get("portfolio"), list):
         data["portfolio"] = _clean_portfolio(patch["portfolio"])
     _write(data)

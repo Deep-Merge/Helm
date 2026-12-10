@@ -28,12 +28,16 @@ export interface WriterSettings {
   effort: Effort;
   proposal_rules: string;
   question_rules: string;
+  /** Strategic questions in the questions box (1-4). */
+  question_count: number;
+  /** Name under "Thanks," at the end of each proposal; empty means "Thanks" only. */
+  sign_name: string;
   portfolio: PortfolioItem[];
   models: WriterModel[];
   defaults: { proposal_rules: string; question_rules: string };
 }
 
-export type WriterPatch = Partial<Pick<WriterSettings, "model" | "effort" | "proposal_rules" | "question_rules" | "portfolio">>;
+export type WriterPatch = Partial<Pick<WriterSettings, "model" | "effort" | "proposal_rules" | "question_rules" | "question_count" | "sign_name" | "portfolio">>;
 
 export function getWriter(): Promise<WriterSettings> {
   return api("/settings/writer");

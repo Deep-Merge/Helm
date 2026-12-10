@@ -283,6 +283,21 @@ function RulesPanel({ s, update }: { s: Settings; update: Update }) {
         title="Writing rules"
         description="Your instructions for every proposal and its questions. Claude follows these over its own defaults."
       />
+      <SignNameRow value={s.sign_name} onSave={(sign_name) => update({ sign_name })} />
+      <div className="flex items-center justify-between gap-6 border-b border-border px-5 py-4">
+        <div className="min-w-0">
+          <div className="text-[13px] font-medium">Strategic questions</div>
+          <div className="mt-0.5 text-[13px] text-fg-muted">
+            How many questions go in the questions box. The proposal also ends with one question of its own.
+          </div>
+        </div>
+        <Segmented
+          label="Number of strategic questions"
+          value={s.question_count}
+          options={[1, 2, 3, 4].map((n) => ({ value: n, label: String(n) }))}
+          onChange={(question_count) => void update({ question_count })}
+        />
+      </div>
       <RuleField
         label="Proposal rules"
         help="Who you are, tone, length, how to open and close, words to avoid."
@@ -300,6 +315,51 @@ function RulesPanel({ s, update }: { s: Settings; update: Update }) {
         onSave={(question_rules) => update({ question_rules })}
       />
     </Panel>
+  );
+}
+
+/** The name under "Thanks," at the end of every proposal; saved when the field loses focus. */
+function SignNameRow({ value, onSave }: { value: string; onSave: (name: string) => Promise<boolean> }) {
+  const [name, setName] = useState(value);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => setName(value), [value]);
+
+  const commit = async () => {
+    const next = name.trim().replace(/\s+/g, " ");
+    if (next === value) return;
+    if (await onSave(next)) {
+      setSaved(true);
+      setTimeout(() => setSaved(false), 1800);
+    }
+  };
+
+  return (
+    <div className="flex items-center justify-between gap-6 border-b border-border px-5 py-4">
+      <div className="min-w-0">
+        <div className="flex items-center gap-2 text-[13px] font-medium">
+          Sign-off name
+          {saved && (
+            <span className="flex items-center gap-1 text-[12px] font-normal text-active">
+              <Check className="size-3.5" />
+              Saved
+            </span>
+          )}
+        </div>
+        <div className="mt-0.5 text-[13px] text-fg-muted">
+          Proposals end with “Thanks,” and this name. Leave it empty to end with “Thanks” only.
+        </div>
+      </div>
+      <Input
+        aria-label="Sign-off name"
+        value={name}
+        maxLength={40}
+        placeholder="Your first name"
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        className="w-44"
+      />
+    </div>
   );
 }
 

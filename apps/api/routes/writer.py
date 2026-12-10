@@ -29,6 +29,8 @@ class WriterPatch(BaseModel):
     effort: str | None = None
     proposal_rules: str | None = None
     question_rules: str | None = None
+    question_count: int | None = None
+    sign_name: str | None = None
     portfolio: list[PortfolioItem] | None = Field(default=None, max_length=60)
 
 

@@ -29,7 +29,6 @@ _PRICES = {
     "claude-haiku-5-5": (0.10, 0.50),
 }
 
-QUESTION_COUNT = 2  # plus the one sharp question that ends the proposal itself
 # Hard ceiling for the proposal text; the prompt aims well below it.
 MAX_PROPOSAL_CHARS = 1300
 # Models that support server-side refusal fallbacks ("default" routes by refusal category).
@@ -68,17 +67,61 @@ The client's own application instructions come first, above everything else incl
 
 Language: write the proposal and the questions in the language the client wrote the post in. A post in Spanish gets a Spanish proposal, Portuguese gets Portuguese, and so on; follow the client's language even when the freelancer's rules are written in English (keep their tone, structure and length, translated naturally, not word for word). If the post mixes languages, use the main one. The internal fields (fit_summary, fit_strengths, risk_notes) are always in English.
 
-Length: the whole proposal must be under {max_chars} characters, counting spaces and line breaks. Aim for 800-1,150 so it is never cut. Short and sharp beats complete.
-Style: simple, premium and confident, like a senior engineer typing a real note to one person, not a template. Structure, each part short:
-1. Opening (1-2 sentences): what they actually want, in plain words.
-2. Approach (2-3 sentences, first person): how you'd do it as concrete steps ("I'd start by..., then..."). Fold the one real risk into a step ("I'd request the API access on day one, since approval can take a few days"); never give the risk its own paragraph or announce it.
-3. Experience (1 sentence): real, hands-on experience with exactly what this job needs.
-4. One sharp question: the single most important thing you need to know, the kind the client wants to answer. It must not repeat any of the separate questions.
-5. One short call to action, in your own words and varied between bids, e.g. "I can start right away. Happy to talk it through in chat." or "I can start today if that suits. Send me a message here."
-6. The sign-off line from the rules.
-Layout: the greeting on its own line, each part above as its own short paragraph separated by a blank line, and the sign-off on its own last line. Never one solid block of text.
-Money: the proposal never mentions price, rates, fees, quotes, extra or monthly costs, payment terms or milestones - the bid amount already shows the price, and the freelancer settles money later in chat. Even if the post asks about pricing or ongoing fees, don't raise them; at most say you're happy to go through the details in chat.
-Plain words, contractions, varied sentence length. Never use stock lines such as "My plan:", "The real goal is", "The risk people miss", "hidden risk", "Here's how I'd approach it", "I'd love to". Nothing that reads as AI-generated.
+Length: the whole proposal must be under {max_chars} characters, counting spaces and line breaks. Match the job: a small fix about 400-650, a normal job 650-1,000, a large build up to 1,200. Short and sharp beats complete.
+
+How winning bids on Freelancer.com are built (clients skim dozens of bids; the first two lines decide whether they read on):
+1. Greeting on its own line.
+2. Mirror + heart (1-2 sentences): their situation in their own words, then the heart of the problem as a confident diagnosis - the likely cause, the part that usually goes wrong, or what actually decides success ("That usually points to...", "The part that usually goes wrong is...", "The hard part isn't X, it's Y"). This is the most important part: it must show you understood the job better than the other bidders.
+3. Plan (2-4 sentences, plain future tense): "First I'll..., then I'll..., before handing over I'll..." with concrete steps that name the client's actual tools, platform and setup. Fold the main risk into a step instead of announcing it. Scale it to the job; a small fix gets a short plan, not an engineering essay.
+4. Proof + availability (1 sentence): "I've done a lot of X like this, and I can start right away." Ground it in the freelancer's real skills; no years, no location, no project names unless the client asked for past work. A low-risk offer fits here when it suits the job, e.g. "I can send a first working version within a day" or "nothing goes live until you've checked it on staging" - never anything about payment.
+5. If the post asks bidders to include things (timeline, availability, experience, device, a price), answer each briefly here, one plain line each.
+6. One sharp expert question - ideally an either/or about their setup that only someone who knows the domain would ask ("Is the site on the Bitnami blueprint or a custom LAMP setup?") - then a short invite such as "Message me and we can go through it." Vary the wording between bids. It must not repeat any of the separate questions.
+7. Sign-off: {sign_off}
+Layout: each part its own short paragraph, separated by a blank line. Never one solid block of text.
+Money: only if the post explicitly asks bidders for a price, rate or quote, state the bid in one plain line using exactly the bid_amount and delivery_days you return (e.g. "Fixed price: $120, 2 days."). Otherwise never mention price. Never mention extra, monthly or later fees, quotes for other work, payment terms or milestones.
+Plain words, contractions, varied sentence length, friendly but professional. Never use stock lines such as "I'd start by" as an opener, "My plan:", "The real goal is", "hidden risk", "Here's how I'd approach it", "I'd love to", "with over N years", "I've reviewed". Nothing that reads as AI-generated.
+
+Style references - real winning bids by other freelancers. Copy their shape, tone and sharpness only; never their facts, tools or claims:
+<example>
+Hi,
+
+Both your GoDaddy Managed WordPress sites are showing a critical error on the front page with no recent changes. That usually points to one shared cause, like an automatic PHP upgrade or a plugin that updated itself.
+
+First I'll back up both sites. Then I'll turn on debug logging and read the PHP error log to find the exact fatal error. With WP-CLI and SFTP I'll fix the plugin, theme, PHP version or database problem without touching your content, then check the front end and admin and send you a short summary with tips to stop it happening again.
+
+I've fixed a lot of WordPress critical errors on managed hosting, and I can start right away.
+
+Would you like to give me delegate access to your GoDaddy account, or share the SFTP and WordPress admin logins for each site? Send me a message and we can sort it out.
+
+Thanks,
+[name]
+</example>
+<example>
+Hi,
+
+Random slowdowns that also hit wp-admin, plus outages with no warning, usually mean Apache/PHP is running out of memory on the Lightsail instance rather than a traffic problem. Cloudflare can only hide that up to a point.
+
+First I'll record a baseline: WebPageTest results, server metrics and OOM/error logs. Then I'll size Apache MPM and PHP-FPM workers to the instance's RAM, add swap, and tune MariaDB buffers and slow queries. Cloudflare rules will skip the cache for wp-admin and logged-in users and cache everything else heavily. I'll apply each change one step at a time and save it in a repo with notes on how to undo it.
+
+I've fixed a lot of slow and crashing WordPress servers like this, and I can start immediately.
+
+Is the site on the Bitnami WordPress blueprint on Lightsail, or on a custom LAMP setup? Message me and we can go through it.
+
+Thanks,
+[name]
+</example>
+<example>
+Hi,
+
+BigCommerce purchases reporting into Meta through both the Pixel and CAPI, with value, currency and order ID on each sale. The bit that usually goes wrong is dedup, so sales get counted twice.
+
+I'll verify the domain, then add the Pixel via Script Manager on product, cart, checkout and thank-you pages. CAPI runs off an order-created webhook, sending the order ID as event_id so Meta matches both sides. Then real test orders, Events Manager screenshots and short handoff notes.
+
+Are you on the stock one-page checkout or a custom one?
+
+Thanks,
+[name]
+</example>
 
 Apart from that, the freelancer's own rules below are the authority on tone, length, structure and wording. Follow them exactly, and where they conflict with anything else here except the client's application instructions, the freelancer's rules win.
 
@@ -133,7 +176,9 @@ def _portfolio_block(items: list[dict[str, Any]]) -> str:
 
 def system_prompt(cfg: dict[str, Any]) -> str:
     return _TASK.format(
-        count=QUESTION_COUNT,
+        count=cfg["question_count"],
+        sign_off=(f'"Thanks," on one line and "{cfg["sign_name"]}" on the next - exactly that, nothing after it.'
+                  if cfg.get("sign_name") else '"Thanks" on its own last line, with no name after it.'),
         max_chars=f"{MAX_PROPOSAL_CHARS:,}",
         proposal_rules=cfg["proposal_rules"],
         question_rules=cfg["question_rules"],
@@ -364,11 +409,17 @@ async def write_bid(project: dict[str, Any], direction: str | None = None) -> tu
     except (TypeError, ValueError):
         days = None
     keyword = client_keyword(project.get("description") or "")
-    amount = _fit_budget(amount, project)
+    proposal = (data.get("proposal") or "").strip()
+    fitted = _fit_budget(amount, project)
+    if amount and fitted and fitted != amount:
+        # The proposal may quote the price when the client asked for one; keep it in step.
+        for old, new in ((f"{amount:,}", f"{fitted:,}"), (str(amount), str(fitted))):
+            proposal = re.sub(rf"(?<![\d.,]){re.escape(old)}(?![\d,])", new, proposal)
+    amount = fitted
     return {
-        "proposal": _cap_length(_ensure_layout(_ensure_keyword((data.get("proposal") or "").strip(), keyword))),
+        "proposal": _cap_length(_ensure_layout(_ensure_keyword(proposal, keyword))),
         "client_keyword": keyword[0] if keyword else None,
-        "questions": questions[:QUESTION_COUNT],
+        "questions": questions[: cfg["question_count"]],
         "bid_amount": amount,
         "delivery_days": days,
         "fit_score": _clamp_score(data.get("fit_score")),
@@ -380,7 +431,7 @@ async def write_bid(project: dict[str, Any], direction: str | None = None) -> tu
 
 
 _GREETING = re.compile(r"^((?:Hi|Hello|Hey|Hola|Oi|Olá|Bonjour|Hallo|Ciao)\b[^,.!?\n]{0,20}[,!])\s+", re.I)
-_SIGNOFF = re.compile(r"\s+((?:Thanks|Thank you|Gracias|Obrigad[oa]|Merci|Danke|Grazie)[.!]?)$", re.I)
+_SIGNOFF = re.compile(r"\s+((?:Thanks|Thank you|Gracias|Obrigad[oa]|Merci|Danke|Grazie)[.!,]?(?:\s+[A-Z][\w'-]{1,30}(?:\s[A-Z][\w'-]{1,30})?)?)$")
 
 
 def _ensure_layout(text: str) -> str:
@@ -394,7 +445,8 @@ def _ensure_layout(text: str) -> str:
         head, text = m.group(1), text[m.end():]
         text = text[:1].upper() + text[1:]
     if m := _SIGNOFF.search(text):
-        tail, text = m.group(1), text[: m.start()]
+        # "Thanks, Petro" -> "Thanks," and the name on its own line.
+        tail, text = re.sub(r"^(\S+?[.!,]?)\s+", "\\1\n", m.group(1), count=1), text[: m.start()]
     sentences = [s for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s]
     q = max((i for i, s in enumerate(sentences) if s.endswith("?")), default=None)
     if q is not None and q >= len(sentences) - 3:
