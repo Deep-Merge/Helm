@@ -1,3 +1,4 @@
+import { postedAt } from "@/lib/format";
 import { create } from "zustand";
 import { errorMessage } from "@/services/api";
 import { connectLive } from "@/services/live";
@@ -137,7 +138,8 @@ export const useFind = create<FindStore>((set, get) => {
     const tabs = useTabs.getState();
     if (tabs.tabs.length < AUTO_WRITE_MAX_TABS) return true;
     const jobs = useProposals.getState().jobs;
-    const oldest = tabs.tabs.find((t) => autoOpened.has(t.id) && t.id !== tabs.active && jobs[t.id]?.status !== "writing");
+    // Tabs are newest first, so the oldest is the last one that qualifies.
+    const oldest = [...tabs.tabs].reverse().find((t) => autoOpened.has(t.id) && t.id !== tabs.active && jobs[t.id]?.status !== "writing");
     if (!oldest) return false;
     autoOpened.delete(oldest.id);
     tabs.close(oldest.id);
@@ -146,7 +148,12 @@ export const useFind = create<FindStore>((set, get) => {
 
   /** Opens projects in background tabs and writes their proposals (the Ctrl+click flow, done for you). */
   const autoWrite = async (ids: string[]) => {
-    for (const id of ids) {
+    // Open oldest first so the newest project ends up as the first tab.
+    const posted = (id: string) => {
+      const p = get().projects.find((x) => x.id === id);
+      return p ? Date.parse(postedAt(p)) || 0 : 0;
+    };
+    for (const id of [...ids].sort((a, b) => posted(a) - posted(b))) {
       if (useTabs.getState().tabs.some((t) => t.id === id)) continue;
       if (!makeRoom()) return; // every tab is yours or still writing: leave the rest as New
       // From the list when it's there; otherwise (another page of the list, filters off) load it.

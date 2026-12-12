@@ -15,7 +15,7 @@ interface TabsStore {
   open: (tab: ProjectTab, background?: boolean) => void;
   close: (id: string) => void;
   activate: (id: string | null) => void;
-  /** Ctrl+Tab / Ctrl+Shift+Tab: next or previous tab, the list counting as the first. */
+  /** Ctrl+Tab / Ctrl+Shift+Tab: next or previous tab (newest first), the list counting as the first. */
   cycle: (step: 1 | -1) => void;
   setStatus: (id: string, status: string) => void;
 }
@@ -26,7 +26,8 @@ export const useTabs = create<TabsStore>((set, get) => ({
 
   open: (tab, background = false) => {
     const { tabs } = get();
-    if (!tabs.some((t) => t.id === tab.id)) set({ tabs: [...tabs, tab] });
+    // Newest first, like a stack: a new tab goes to the front, right after the project list.
+    if (!tabs.some((t) => t.id === tab.id)) set({ tabs: [tab, ...tabs] });
     if (!background) set({ active: tab.id });
   },
 
@@ -35,7 +36,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     const i = tabs.findIndex((t) => t.id === id);
     if (i < 0) return;
     const rest = tabs.filter((t) => t.id !== id);
-    // Closing the open tab shows its right neighbour, else the left one, else the list.
+    // Closing the open tab shows the next newest one (its right neighbour), else the left one, else the list.
     const next = active === id ? (rest[i]?.id ?? rest[i - 1]?.id ?? null) : active;
     set({ tabs: rest, active: next });
   },
