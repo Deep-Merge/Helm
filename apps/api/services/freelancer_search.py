@@ -350,7 +350,9 @@ async def discover_freelancer_projects(
             seen_new.add(fid)
             collected.append(item)
 
-        if _page_all_known(sorted_batch, known_ids):
+        # With a time window, an all-known page doesn't mean everything older is saved (the
+        # live check stores the newest projects first after a gap), so only the window ends it.
+        if from_time is None and _page_all_known(sorted_batch, known_ids):
             reached_sync_frontier = True
             break
 

@@ -9,6 +9,9 @@ export const AUTO_WRITE_BURST = 8;
 /** Auto-write never lets the project tabs grow past this; its own oldest finished tabs make room. */
 export const AUTO_WRITE_MAX_TABS = 15;
 
+/** Projects recovered after a gap (sleep, offline) are auto-written only if posted this recently. */
+export const AUTO_WRITE_MAX_AGE_MS = 30 * 60_000;
+
 interface AutoWriteStore {
   enabled: boolean;
   setEnabled: (enabled: boolean) => void;

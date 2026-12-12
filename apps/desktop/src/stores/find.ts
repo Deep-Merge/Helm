@@ -4,7 +4,7 @@ import { errorMessage } from "@/services/api";
 import { connectLive } from "@/services/live";
 import { notifyNewProjects } from "@/services/notify";
 import { getProject, listFind, loadSavedFilters, saveFilters, setProjectStatus } from "@/services/projects";
-import { AUTO_WRITE_BURST, AUTO_WRITE_MAX_TABS, useAutoWrite } from "@/stores/autoWrite";
+import { AUTO_WRITE_BURST, AUTO_WRITE_MAX_AGE_MS, AUTO_WRITE_MAX_TABS, useAutoWrite } from "@/stores/autoWrite";
 import { useTabs } from "@/stores/tabs";
 import { EMPTY_FILTERS, type FindFilters, type LiveStatus, type Pipeline, type Project } from "@/types/project";
 import { useProposals } from "./proposals";
@@ -225,8 +225,13 @@ export const useFind = create<FindStore>((set, get) => {
           }
           const done = refresh();
           // Auto-write: open each new matching project in a background tab and start its proposal.
-          if (p.matching.length > 0 && useAutoWrite.getState().enabled) {
-            void done.then(() => autoWrite(p.matching.slice(0, AUTO_WRITE_BURST).map((m) => m.id)));
+          // Projects recovered after a gap only qualify if they're still fresh, so waking the PC
+          // doesn't open a burst of tabs for hours-old work (they wait in New instead).
+          const recent = p.matching.filter(
+            (m) => !p.recovered || (m.posted_at != null && Date.now() - Date.parse(m.posted_at) < AUTO_WRITE_MAX_AGE_MS),
+          );
+          if (recent.length > 0 && useAutoWrite.getState().enabled) {
+            void done.then(() => autoWrite(recent.slice(0, AUTO_WRITE_BURST).map((m) => m.id)));
           }
         },
       });

@@ -36,20 +36,31 @@ from services.discover import (
     FREELANCER_BACKOFF_SEC,
     GLOBAL_DISCOVER_FP,
     _backend,
+    _get_cursor,
     _set_cursor,
     _set_freelancer_backoff,
-    discover_projects,
 )
 from services.freelancer_search import FREELANCER_API, map_freelancer_project
 from services.project_filters import apply_project_filters
 
-log = logging.getLogger("helm.live")
+# uvicorn configures this logger, so catch-up lines reach the API log file.
+log = logging.getLogger("uvicorn.error")
 
 LATEST_PAGE_SIZE = 20
 MAX_CATCHUP_PAGES = 5
 DETAIL_BATCH = 50
 ACTIVE_FILTER_NAME = "Desktop"
 AUTO_SEEN_EVERY_SEC = 600
+# Catch-up: after a start, sleep, network drop or pause longer than GAP_CATCHUP_SEC, every
+# project posted since the last good check is fetched by time window (not "stop at the first
+# known page": the live check saves the newest ones first, which would hide the gap).
+GAP_CATCHUP_SEC = 120
+CATCHUP_OVERLAP_SEC = 600
+CATCHUP_PAGE_SIZE = 50
+CATCHUP_MAX_PAGES = 40
+CATCHUP_DEFAULT_LOOKBACK_SEC = 12 * 3600  # first run, nothing recorded yet
+CATCHUP_MAX_LOOKBACK_SEC = 24 * 3600
+CATCHUP_RETRY_SEC = 60
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Helm/0.1"}
 
 
@@ -95,6 +106,10 @@ class LivePoller:
         self.task: asyncio.Task | None = None
         self.inflight: set[str] = set()  # ids being fetched/saved right now (poller or socket)
         self.next_auto_seen = 0.0
+        # Start of a window still to be caught up (None when Helm has seen everything).
+        self.catchup_from: datetime | None = None
+        self.next_catchup_try = 0.0
+        self.last_ok: datetime | None = None  # wall clock of the last successful check
         self.alerts = AlertSocket(self._on_alert, self._filter_skills, lambda: self._publish("status", self.status()))
         self.state: dict[str, Any] = {
             "running": False,
@@ -105,6 +120,8 @@ class LivePoller:
             "paused_until": None,
             "checks": 0,
             "ratelimit_remaining": None,
+            "catching_up": None,  # {"since", "gap_sec"} while a catch-up runs
+            "last_catch_up": None,  # {"at", "since", "gap_sec", "recovered"}
         }
 
     # ---- lifecycle -------------------------------------------------------
@@ -147,11 +164,29 @@ class LivePoller:
         self.client = httpx.AsyncClient(timeout=15.0, headers=HEADERS, http2=False)
         self.known = await asyncio.to_thread(self.backend.get_known_freelancer_ids, self.user_id)
         self.alerts.start()  # known ids are loaded, so alerts can be told apart from reposts
-        await self._catch_up()
+        # Cover the time Helm was closed: from the last good check (saved in the database).
+        now = datetime.now(timezone.utc)
+        last = await asyncio.to_thread(_get_cursor, self.backend, self.user_id, GLOBAL_DISCOVER_FP)
+        self.catchup_from = last or now - timedelta(seconds=CATCHUP_DEFAULT_LOOKBACK_SEC)
         while True:
             started = time.monotonic()
+            now = datetime.now(timezone.utc)
+            # The PC slept, the network dropped or Freelancer paused us: catch up on that gap.
+            if self.last_ok and self.catchup_from is None and (now - self.last_ok).total_seconds() > GAP_CATCHUP_SEC:
+                self.catchup_from = self.last_ok
             try:
+                if self.catchup_from is not None and time.monotonic() >= self.next_catchup_try:
+                    try:
+                        await self._catch_up(self.catchup_from)
+                        self.catchup_from = None
+                    except (RateLimited, asyncio.CancelledError):
+                        raise
+                    except Exception as exc:  # keep the live check going; retry the window soon
+                        log.warning("catch-up failed, retrying in %ss: %s", CATCHUP_RETRY_SEC, exc)
+                        self.next_catchup_try = time.monotonic() + CATCHUP_RETRY_SEC
+                        self.state["catching_up"] = None
                 await self._check()
+                self.last_ok = datetime.now(timezone.utc)
                 self.state["last_error"] = None
             except RateLimited as exc:
                 self._pause(exc.retry_after)
@@ -172,17 +207,60 @@ class LivePoller:
                 self.state["interval_sec"] = self.interval
             await asyncio.sleep(max(0.0, self.interval - (time.monotonic() - started)))
 
-    async def _catch_up(self) -> None:
-        """After downtime, the regular discover covers the gap (deep scan when idle > 30 min)."""
-        try:
-            result = await discover_projects(self.user_id, persistent=True)
-            new_projects = result.get("new_projects") or []
-            for p in new_projects:
-                self.known.add(str(p.get("freelancer_project_id")))
-            if new_projects:
-                self._announce(new_projects)
-        except Exception as exc:
-            log.warning("catch-up failed: %s", exc)
+    async def _catch_up(self, since: datetime) -> None:
+        """Fetch every project posted since `since` that Helm doesn't have.
+
+        Pages through the newest-first list with a `from_time` window and skips known ids
+        instead of stopping at them. Freelancer's order isn't strictly by post time, so it
+        stops only when a whole page is older than the window (or the list ends).
+        """
+        now = datetime.now(timezone.utc)
+        cutoff = max(since - timedelta(seconds=CATCHUP_OVERLAP_SEC), now - timedelta(seconds=CATCHUP_MAX_LOOKBACK_SEC))
+        cutoff_ts = cutoff.timestamp()
+        gap_sec = int((now - since).total_seconds())
+        self.state["catching_up"] = {"since": since.isoformat(), "gap_sec": gap_sec}
+        self._publish("status", self.status())
+
+        new_ids: list[str] = []
+        pages = 0
+        for page in range(CATCHUP_MAX_PAGES):
+            params = urlencode({
+                "limit": CATCHUP_PAGE_SIZE,
+                "offset": page * CATCHUP_PAGE_SIZE,
+                "sort_field": "time_submitted",
+                "from_time": int(cutoff_ts),
+                "compact": "true",
+            })
+            result = await self._get(f"{FREELANCER_API}?{params}")
+            projects = [p for p in result.get("projects") or [] if isinstance(p, dict) and p.get("id")]
+            pages += 1
+            if not projects:
+                break
+            for p in projects:
+                pid = str(p["id"])
+                posted = float(p.get("time_submitted") or 0)
+                if posted >= cutoff_ts and pid not in self.known and pid not in self.inflight and pid not in new_ids:
+                    new_ids.append(pid)
+            if len(projects) < CATCHUP_PAGE_SIZE or all(float(p.get("time_submitted") or 0) < cutoff_ts for p in projects):
+                break
+
+        stored: list[dict[str, Any]] = []
+        if new_ids:
+            self.inflight.update(new_ids)
+            try:
+                items = await self._details(new_ids)
+                stored = await asyncio.to_thread(self._save, items)
+            finally:
+                self.inflight.difference_update(new_ids)
+            if stored:
+                self.state["last_new_at"] = now.isoformat()
+                self._announce(stored, recovered=True)
+
+        await asyncio.to_thread(_set_cursor, self.backend, self.user_id, GLOBAL_DISCOVER_FP, now)
+        self.state["catching_up"] = None
+        self.state["last_catch_up"] = {"at": now.isoformat(), "since": since.isoformat(), "gap_sec": gap_sec, "recovered": len(stored)}
+        self._publish("status", self.status())
+        log.info("caught up on %d min: %d pages, %d new projects saved", gap_sec // 60, pages, len(stored))
 
     def _pause(self, seconds: int) -> None:
         self.interval = min(self.base_interval * 2, 60.0)
@@ -252,7 +330,8 @@ class LivePoller:
             if stored:
                 self.state["last_new_at"] = now.isoformat()
                 self._announce(stored)
-        await asyncio.to_thread(_set_cursor, self.backend, self.user_id, GLOBAL_DISCOVER_FP, now)
+        if self.catchup_from is None:  # never skip past a window that still needs catching up
+            await asyncio.to_thread(_set_cursor, self.backend, self.user_id, GLOBAL_DISCOVER_FP, now)
         self._publish("status", self.status())
 
     # ---- New tab housekeeping ----------------------------------------------
@@ -321,18 +400,21 @@ class LivePoller:
             self.backend.rebuild_user_project_skills(self.user_id)
         return stored
 
-    def _announce(self, projects: list[dict[str, Any]]) -> None:
+    def _announce(self, projects: list[dict[str, Any]], recovered: bool = False) -> None:
         filters = active_filters(self.backend, self.user_id)
         matching = apply_project_filters(projects, filters) if filters else projects
         self._publish(
             "projects",
             {
                 "new": len(projects),
+                # True for projects found by a catch-up (posted while Helm was off or asleep).
+                "recovered": recovered,
                 "matching": [
                     {
                         "id": p.get("id"),
                         "title": p.get("title"),
                         "budget_text": p.get("budget_text"),
+                        "posted_at": p.get("freelancer_posted_at") or p.get("first_seen_at"),
                         "url": p.get("url"),
                     }
                     for p in matching

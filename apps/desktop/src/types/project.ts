@@ -111,9 +111,14 @@ export interface LiveStatus {
   last_error: string | null;
   paused_until: string | null;
   checks: number;
+  /** Set while Helm fetches projects posted during a gap (closed, asleep, offline). */
+  catching_up?: { since: string; gap_sec: number } | null;
+  last_catch_up?: { at: string; since: string; gap_sec: number; recovered: number } | null;
 }
 
 export interface LiveProjects {
   new: number;
-  matching: { id: string; title: string; budget_text: string | null; url: string }[];
+  /** True when these came from a catch-up, not the live check. */
+  recovered?: boolean;
+  matching: { id: string; title: string; budget_text: string | null; url: string; posted_at?: string | null }[];
 }
