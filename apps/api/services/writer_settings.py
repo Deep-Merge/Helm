@@ -142,6 +142,8 @@ def settings() -> dict[str, Any]:
         "question_count": data.get("question_count") if data.get("question_count") in QUESTION_COUNTS else DEFAULT_QUESTION_COUNT,
         # Name under "Thanks," in every proposal; empty means sign off with "Thanks" only.
         "sign_name": str(data.get("sign_name") or "").strip(),
+        # Automatic writing (auto-write, Ctrl+click) only scores the fit; no proposal or questions.
+        "score_only": data.get("score_only") is True,
     }
 
 
@@ -189,6 +191,8 @@ def update(patch: dict[str, Any]) -> None:
         data["question_count"] = patch["question_count"]
     if "sign_name" in patch and patch["sign_name"] is not None:
         data["sign_name"] = " ".join(str(patch["sign_name"]).split())[:_NAME_LIMIT]
+    if isinstance(patch.get("score_only"), bool):
+        data["score_only"] = patch["score_only"]
     if isinstance(patch.get("portfolio"), list):
         data["portfolio"] = _clean_portfolio(patch["portfolio"])
     _write(data)

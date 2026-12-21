@@ -31,6 +31,7 @@ class WriterPatch(BaseModel):
     question_rules: str | None = None
     question_count: int | None = None
     sign_name: str | None = None
+    score_only: bool | None = None
     portfolio: list[PortfolioItem] | None = Field(default=None, max_length=60)
 
 

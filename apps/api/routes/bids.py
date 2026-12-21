@@ -121,6 +121,8 @@ async def generate_bid(body: GenerateBidRequest, auth: AuthContext = Depends(get
 
     # Proposals are written by Claude with the key, model and rules from Settings → AI writer.
     full = store.get_project(auth.user_id, project["id"], persistent=auth.persistent) or project
+    if body.score_only:
+        return await _score_only(body, auth, full)
     try:
         content, model_used = await claude_writer.write_bid(full, body.direction)
     except ai.AIServiceError as exc:
@@ -155,6 +157,36 @@ async def generate_bid(body: GenerateBidRequest, auth: AuthContext = Depends(get
         "portfolio_used": content.get("portfolio_used"),
         "model_used": model_used,
     }
+
+
+async def _score_only(body: GenerateBidRequest, auth: AuthContext, project: dict) -> dict:
+    """Settings → AI writer → Fit score only: the fit assessment, saved on the project; no bid."""
+    def result(fit: dict, model_used: str | None, reused: bool) -> dict:
+        return {
+            "bid_id": None,
+            "project_id": project["id"],
+            "proposal": "",
+            "bid_amount": None,
+            "delivery_days": None,
+            "questions": [],
+            "fit_score": fit.get("fit_score"),
+            "fit_summary": fit.get("fit_summary"),
+            "fit_strengths": fit.get("fit_strengths") or [],
+            "risk_notes": fit.get("risk_notes"),
+            "model_used": model_used,
+            "score_only": True,
+            "reused": reused,
+        }
+
+    # Already scored (or written) earlier: don't pay again for a background request.
+    if body.reuse_latest and project.get("fit_score") is not None:
+        return result(project, None, True)
+    try:
+        fit, model_used = await claude_writer.score_project(project)
+    except ai.AIServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    store.update_project(auth.user_id, project["id"], fit, persistent=auth.persistent)
+    return result(fit, model_used, False)
 
 
 @router.post("/submit")

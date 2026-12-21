@@ -170,7 +170,7 @@ export const useFind = create<FindStore>((set, get) => {
       const status = project.status === "new" ? "viewed" : project.status;
       useTabs.getState().open({ id, title: project.title, url: project.url, status }, true);
       autoOpened.add(id);
-      useProposals.getState().write(project, { reuse: true });
+      useProposals.getState().write(project, { reuse: true, auto: true });
     }
   };
 
@@ -286,7 +286,7 @@ export const useFind = create<FindStore>((set, get) => {
       const status = project.status === "new" ? "viewed" : project.status;
       useTabs.getState().open({ id, title: project.title, url: project.url, status }, background);
       // Ctrl+click: have the proposal ready by the time the tab is opened.
-      if (background) useProposals.getState().write(project, { reuse: true });
+      if (background) useProposals.getState().write(project, { reuse: true, auto: true });
     },
 
     setStatus: async (id, status) => {

@@ -1,4 +1,4 @@
-import { BookOpen, Check, ExternalLink, KeyRound, Loader2, Pencil, Plus, RotateCcw, Sparkles, Trash2, Zap } from "lucide-react";
+import { BookOpen, Check, ExternalLink, Gauge, KeyRound, Loader2, Pencil, Plus, RotateCcw, Sparkles, Trash2, Zap } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -8,6 +8,7 @@ import { StatusDot } from "@/components/ui/StatusDot";
 import { Textarea } from "@/components/ui/Textarea";
 import { cn } from "@/lib/utils";
 import { AUTO_WRITE_BURST, AUTO_WRITE_MAX_TABS, useAutoWrite } from "@/stores/autoWrite";
+import { setScoreOnlyPref } from "@/stores/proposals";
 import { formatQuestions, QUESTION_FORMATS, useQuestionFormat } from "@/stores/questionFormat";
 import { Switch } from "@/components/ui/Switch";
 import { errorMessage } from "@/services/api";
@@ -39,14 +40,19 @@ export function WriterSettings({ ready, section }: { ready: boolean; section: Wr
   useEffect(() => {
     if (!ready) return;
     getWriter()
-      .then(setS)
+      .then((w) => {
+        setS(w);
+        setScoreOnlyPref(w.score_only);
+      })
       .catch((e) => setError(errorMessage(e)));
   }, [ready]);
 
   const update = useCallback(async (patch: WriterPatch) => {
     setError(null);
     try {
-      setS(await patchWriter(patch));
+      const w = await patchWriter(patch);
+      setS(w);
+      setScoreOnlyPref(w.score_only);
       return true;
     } catch (e) {
       setError(`Not saved: ${errorMessage(e)}`);
@@ -215,14 +221,15 @@ function ClaudePanel({ s, setS, update }: { s: Settings; setS: (s: Settings) => 
         <Segmented label="Writing depth" value={s.effort} options={DEPTHS} onChange={(effort) => void update({ effort })} />
       </div>
 
-      <AutoWriteRow keySet={s.key_set} model={s.models.find((m) => m.id === s.model)?.name ?? s.model} />
+      <AutoWriteRow keySet={s.key_set} scoreOnly={s.score_only} model={s.models.find((m) => m.id === s.model)?.name ?? s.model} />
+      <ScoreOnlyRow on={s.score_only} update={update} />
       <QuestionFormatRow />
     </Panel>
   );
 }
 
 /** Auto-write: new matching projects open in background tabs with their proposal already being written. */
-function AutoWriteRow({ keySet, model }: { keySet: boolean; model: string }) {
+function AutoWriteRow({ keySet, scoreOnly, model }: { keySet: boolean; scoreOnly: boolean; model: string }) {
   const { enabled, setEnabled } = useAutoWrite();
   const on = enabled && keySet;
   return (
@@ -235,17 +242,41 @@ function AutoWriteRow({ keySet, model }: { keySet: boolean; model: string }) {
             {on && <span className="rounded-full bg-accent/15 px-2 py-px text-[11px] font-medium text-accent">On</span>}
           </div>
           <div className="mt-0.5 text-[13px] text-fg-muted">
-            When a new project matching your filter is posted, Helm opens it in a background tab on Find projects and starts
-            writing the proposal straight away, so it's ready when you look.
+            {scoreOnly
+              ? "When a new project matching your filter is posted, Helm opens it in a background tab on Find projects and scores its fit straight away, so you can see which ones are worth a bid."
+              : "When a new project matching your filter is posted, Helm opens it in a background tab on Find projects and starts writing the proposal straight away, so it's ready when you look."}
           </div>
         </div>
         <Switch aria-label="Auto-write proposals" checked={on} disabled={!keySet} onCheckedChange={setEnabled} />
       </div>
       <p className="mt-2.5 text-[12px] text-fg-muted">
         {keySet
-          ? `Uses the model you picked above, now ${model}; change the model and auto-write follows. Every matching project costs one proposal. Up to ${AUTO_WRITE_BURST} at a time and ${AUTO_WRITE_MAX_TABS} tabs open; to make room it closes its own oldest finished tabs you haven't looked at, never yours. Works while Helm is running, even in the background.`
+          ? `Uses the model you picked above, now ${model}; change the model and auto-write follows. ${scoreOnly ? "Every matching project costs one fit score (much cheaper than a proposal)." : "Every matching project costs one proposal."} Up to ${AUTO_WRITE_BURST} at a time and ${AUTO_WRITE_MAX_TABS} tabs open; to make room it closes its own oldest finished tabs you haven't looked at, never yours. Works while Helm is running, even in the background.`
           : "Add your Claude API key above to turn this on."}
       </p>
+    </div>
+  );
+}
+
+/** Fit score only: automatic writing scores the fit and skips the proposal and questions. */
+function ScoreOnlyRow({ on, update }: { on: boolean; update: Update }) {
+  return (
+    <div className={cn("border-t border-border px-5 py-4", on && "bg-accent/[0.05]")}>
+      <div className="flex items-start justify-between gap-6">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-[13px] font-medium">
+            <Gauge className={cn("size-3.5", on ? "text-accent" : "text-fg-muted")} />
+            Fit score only
+            {on && <span className="rounded-full bg-accent/15 px-2 py-px text-[11px] font-medium text-accent">On</span>}
+          </div>
+          <div className="mt-0.5 text-[13px] text-fg-muted">
+            New projects (auto-write and Ctrl+click) get only Claude's fit score, with its one-line verdict, strengths and main
+            risk. No proposal or questions are written, so it's faster and costs a fraction. Open a project and click Write
+            proposal when you decide to bid.
+          </div>
+        </div>
+        <Switch aria-label="Fit score only" checked={on} onCheckedChange={(score_only) => void update({ score_only })} />
+      </div>
     </div>
   );
 }

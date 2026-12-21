@@ -50,7 +50,8 @@ export function setProjectStatus(id: string, status: "viewed" | "submitted" | "i
 }
 
 export interface GeneratedBid {
-  bid_id: string;
+  /** `null` for a score-only result: no bid was written. */
+  bid_id: string | null;
   proposal: string;
   bid_amount: number | null;
   delivery_days: number | null;
@@ -63,17 +64,20 @@ export interface GeneratedBid {
   fit_summary?: string | null;
   fit_strengths?: string[];
   risk_notes?: string | null;
+  /** Only the fit was scored (Settings → AI writer → Fit score only). */
+  score_only?: boolean;
 }
 
 export function generateBid(
   project: Project,
-  { signal, reuseLatest = false }: { signal?: AbortSignal; reuseLatest?: boolean } = {},
+  { signal, reuseLatest = false, scoreOnly = false }: { signal?: AbortSignal; reuseLatest?: boolean; scoreOnly?: boolean } = {},
 ): Promise<GeneratedBid> {
   return api("/bids/generate", {
     method: "POST",
     signal,
     json: {
       reuse_latest: reuseLatest,
+      score_only: scoreOnly,
       project_id: project.id,
       freelancer_project_id: project.freelancer_project_id,
       url: project.url,

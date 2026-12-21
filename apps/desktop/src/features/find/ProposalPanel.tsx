@@ -35,7 +35,7 @@ function fromBid(b: Bid): Draft {
   };
 }
 
-function fromResult(r: GeneratedBid): Draft {
+function fromResult(r: GeneratedBid & { bid_id: string }): Draft {
   return {
     bidId: r.bid_id,
     text: r.proposal,
@@ -69,6 +69,7 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
   const stop = useProposals((s) => s.stop);
   const navigate = useNavigate();
   const busy = job?.status === "writing";
+  const scoring = busy && !!job?.scoreOnly;
   const questionFormat = useQuestionFormat((s) => s.format);
   const [flash, setFlash] = useState<CopyWhat | null>(null);
   const [copyNote, setCopyNote] = useState<string | null>(null);
@@ -101,8 +102,10 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
   }, [project.id, draft, questionFormat]);
 
   // A proposal written in the background (Ctrl+click) or by the button replaces the shown one.
+  // A score-only result has no proposal: it only updates the fit.
   useEffect(() => {
-    if (job?.status === "done" && job.result && job.result.bid_id !== draft?.bidId) setDraft(fromResult(job.result));
+    const result = job?.status === "done" ? job.result : undefined;
+    if (result?.bid_id && result.bid_id !== draft?.bidId) setDraft(fromResult({ ...result, bid_id: result.bid_id }));
   }, [job, draft?.bidId]);
 
   const save = (patch: Parameters<typeof updateBid>[1]) => {
@@ -125,11 +128,15 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
           <div className="min-w-0">
             <h2 className="text-[13px] font-semibold">Proposal</h2>
             <p className="truncate text-[12px] text-fg-muted">
-              {busy
-                ? "Claude is writing your proposal…"
-                : draft
-                  ? `${model ? `Written by Claude ${model} · ` : ""}Edits are saved automatically`
-                  : "Claude writes a proposal and 3 strategic questions from your rules and portfolio"}
+              {scoring
+                ? "Claude is scoring this project's fit…"
+                : busy
+                  ? "Claude is writing your proposal…"
+                  : draft
+                    ? `${model ? `Written by Claude ${model} · ` : ""}Edits are saved automatically`
+                    : fit && fit.score != null
+                      ? "Fit scored. Write the proposal and questions when you decide to bid."
+                      : "Claude writes a proposal and 3 strategic questions from your rules and portfolio"}
             </p>
           </div>
         </div>
@@ -146,9 +153,9 @@ export function ProposalPanel({ project, bids }: { project: Project; bids: Bid[]
         )}
       </header>
 
-      {busy && !draft && <Writing />}
+      {busy && !draft && <Writing scoring={scoring} />}
 
-      {draft && fit && fit.score != null && <FitCard fit={fit as Fit & { score: number }} />}
+      {fit && fit.score != null && !(scoring && !draft) && <FitCard fit={fit as Fit & { score: number }} />}
 
       {draft && (
         <div className={cn("space-y-4 px-5 py-4 transition-opacity", busy && "pointer-events-none opacity-50")}>
@@ -269,17 +276,19 @@ function FitCard({ fit }: { fit: Fit & { score: number } }) {
   );
 }
 
-function Writing() {
+function Writing({ scoring = false }: { scoring?: boolean }) {
   return (
     <div className="space-y-2.5 px-5 py-5" aria-live="polite">
-      {[92, 100, 84, 96, 70, 0, 88, 60].map((w, i) =>
+      {(scoring ? [70, 92, 56] : [92, 100, 84, 96, 70, 0, 88, 60]).map((w, i) =>
         w ? (
           <div key={i} className="h-3 animate-pulse rounded-full bg-elevated" style={{ width: `${w}%`, animationDelay: `${i * 90}ms` }} />
         ) : (
           <div key={i} className="h-2" />
         ),
       )}
-      <p className="pt-2 text-[12px] text-fg-muted">Usually 10–30 seconds. You can keep browsing; it keeps going in the background.</p>
+      <p className="pt-2 text-[12px] text-fg-muted">
+        {scoring ? "Usually a few seconds." : "Usually 10–30 seconds."} You can keep browsing; it keeps going in the background.
+      </p>
     </div>
   );
 }

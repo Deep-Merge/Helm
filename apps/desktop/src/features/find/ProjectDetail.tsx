@@ -139,7 +139,7 @@ function HeaderFit({ project }: { project: Project }) {
     return (
       <span
         className="mt-[3px] inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-[12px] leading-none whitespace-nowrap text-fg-muted"
-        title="The fit score comes with the proposal"
+        title="Claude scores the fit when it writes the proposal, or on its own with Fit score only (Settings → AI writer)"
       >
         {writing && <Loader2 className="size-3 animate-spin" />}
         {writing ? "Scoring fit…" : "Fit: not scored"}

@@ -42,6 +42,8 @@ class GenerateBidRequest(BaseModel):
     clarifications: list[dict] = Field(default_factory=list)
     # Return the latest saved proposal instead of writing a new one, if there is one.
     reuse_latest: bool = False
+    # Only score the project's fit: no proposal, questions or bid is created.
+    score_only: bool = False
 
 
 class AnalyzeRequest(BaseModel):
